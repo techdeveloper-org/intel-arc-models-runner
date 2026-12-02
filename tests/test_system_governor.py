@@ -173,3 +173,37 @@ def test_edg_09_struct_cacheline_alignment() -> None:
     assert size_power > 0
     assert size_memory > 0
     assert CACHE_LINE_SIZE == 64
+
+
+def test_pos_01_affinity_mask_is_clamped_to_the_cpus_this_process_may_use() -> None:
+    """A hardcoded 8-core mask must not fail on a machine that exposes fewer cores.
+
+    GitHub's windows-latest runner exposes 4 logical CPUs, so SetProcessAffinityMask(0x00FF)
+    is rejected with ERROR_INVALID_PARAMETER and the governor reported failure on a machine
+    where it could have worked. The mask is now intersected with the process mask Windows
+    reports before it is applied.
+    """
+    if not is_windows_os():
+        pytest.skip("Test requires Windows NT kernel")
+
+    governor = WindowsSystemGovernor()
+    available = governor._available_affinity_mask()
+    if available == 0:
+        pytest.skip("Windows did not report an affinity mask for this process")
+
+    original_init = governor._kernel32.SetProcessAffinityMask
+
+    class _Recorder:
+        def __init__(self) -> None:
+            self.masks = []
+
+        def __call__(self, handle, mask):
+            self.masks.append(int(mask))
+            return original_init(handle, int(mask))
+
+    recorder = _Recorder()
+    with patch.object(governor._kernel32, "SetProcessAffinityMask", side_effect=recorder):
+        assert governor.enable_high_priority_and_affinity(P_CORE_AFFINITY_MASK) is True
+    assert recorder.masks, "SetProcessAffinityMask was never called"
+    assert recorder.masks[0] & available, "the applied mask must keep at least one usable CPU"
+    assert recorder.masks[0] & ~available == 0, "the applied mask must not name unusable CPUs"

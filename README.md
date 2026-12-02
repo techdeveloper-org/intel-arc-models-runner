@@ -709,8 +709,8 @@ tested.
 ## 🧪 Test Coverage
 
 Measured on 2026-12-02 on Windows 11 (Intel Core Ultra 5 125H, Arc iGPU, AI Boost NPU):
-`pytest --collect-only` collects **2749 tests in 126 modules**; `pytest -m "not hardware"` collects
-2725 and gives **2721 passed, 4 skipped, 0 failed (about 6 min)**. The other **24 tests are marked
+`pytest --collect-only` collects **2750 tests in 126 modules**; `pytest -m "not hardware"` collects
+2726 and gives **2722 passed, 4 skipped, 0 failed (about 6 min)**. The other **24 tests are marked
 `hardware`** (21 in `tests/integration/test_real_hardware.py`, 2 in `tests/test_plan_gap_tests.py`,
 1 in `tests/test_engine_compile_cache_warmup.py`); they were **not run** for these numbers and are
 not counted as passed. The 4 skips are two sanitizer harnesses (mingw has no `libasan`), one
@@ -721,7 +721,7 @@ and CI fails when it drifts.
 ```bash
 # Non-hardware tests (what the counts above use)
 python -m pytest -m "not hardware"
-# → 2721 passed, 4 skipped (Windows 11, 2026-12-02, about 6 min)
+# → 2722 passed, 4 skipped (Windows 11, 2026-12-02, about 6 min)
 ```
 ```
 

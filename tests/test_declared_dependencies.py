@@ -8,7 +8,11 @@ import is invisible locally and fatal in the wheel, so it is checked here instea
 import ast
 from pathlib import Path
 import sys
-import tomllib
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 has no tomllib; the dev extra installs tomli.
+    import tomli as tomllib
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = REPO_ROOT / "src" / "arc_runner"

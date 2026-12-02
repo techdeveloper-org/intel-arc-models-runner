@@ -1,0 +1,25 @@
+# Shell entry points must keep LF so they run on Linux, in Docker and on macOS.
+*.sh            text eol=lf
+docker-entrypoint.sh text eol=lf
+
+# Windows launchers keep CRLF so cmd.exe and Windows PowerShell parse them.
+*.bat           text eol=crlf
+*.ps1           text eol=crlf
+
+# Generated diagrams and docs: normalise on checkout.
+*.md            text
+*.py            text
+*.c             text
+*.h             text
+*.yml           text eol=lf
+*.json          text eol=lf
+*.toml          text eol=lf
+
+# Binary evidence files: never diff or convert them.
+*.npz           binary
+*.png           binary
+*.jpg           binary
+*.mp4           binary
+*.wav           binary
+*.dll           binary
+*.so            binary

@@ -86,8 +86,9 @@ def test_initialize_windows_dll_environment_skips_driver_store_dirs_shadowing_th
     registered: List[str] = []
     with mock.patch.object(dll_loader, "discover_intel_driver_store_paths", return_value=[str(stale), str(clean)]):
         with mock.patch.object(dll_loader, "discover_openvino_runtime_paths", return_value=[]):
-            with mock.patch("os.add_dll_directory", side_effect=lambda value: registered.append(value)):
-                initialize_windows_dll_environment()
+            with mock.patch.object(dll_loader, "_system_level_zero_loader_present", return_value=True):
+                with mock.patch("os.add_dll_directory", side_effect=lambda value: registered.append(value)):
+                    initialize_windows_dll_environment()
     assert str(stale) not in registered
     assert str(clean) in registered
 

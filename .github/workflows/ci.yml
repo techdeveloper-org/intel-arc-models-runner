@@ -31,7 +31,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gcc gcc-mingw-w64-x86-64
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,gguf,video]"
 
       - name: Build the native library (-Werror)
         run: python src/arc_runner/native/build_native.py
@@ -92,7 +92,7 @@ jobs:
       - name: Install package
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,gguf,video]"
 
       - name: Build the native DLL (-Werror) and write its sidecar
         run: python src/arc_runner/native/build_native.py
@@ -126,7 +126,7 @@ jobs:
           git worktree add ../baseline c7312e0
           cp tests/test_honesty_no_fabrication.py tests/test_native_bounds.py tests/test_gguf_untrusted_input.py ../baseline/tests/
           cd ../baseline
-          pip install -e ".[dev]"
+          pip install -e ".[dev,gguf,video]"
           if python -m pytest tests/test_honesty_no_fabrication.py tests/test_native_bounds.py tests/test_gguf_untrusted_input.py -q -p no:cacheprovider; then
             echo "these tests must FAIL on the baseline"; exit 1
           fi

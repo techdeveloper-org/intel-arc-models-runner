@@ -130,6 +130,8 @@ def _init_kernel32_signatures() -> Any:
     kernel32.SetPriorityClass.restype = wintypes.BOOL
     kernel32.SetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_size_t]
     kernel32.SetProcessAffinityMask.restype = wintypes.BOOL
+    kernel32.GetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t)]
+    kernel32.GetProcessAffinityMask.restype = wintypes.BOOL
     kernel32.SetProcessInformation.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
     kernel32.SetProcessInformation.restype = wintypes.BOOL
     kernel32.SetProcessWorkingSetSize.argtypes = [wintypes.HANDLE, ctypes.c_size_t, ctypes.c_size_t]
@@ -257,14 +259,68 @@ class WindowsSystemGovernor:
 
         try:
             current_proc = self._kernel32.GetCurrentProcess()
+            applied_mask = self._clamp_affinity_mask(affinity_mask)
 
             prio_ok = bool(self._kernel32.SetPriorityClass(current_proc, HIGH_PRIORITY_CLASS))
-            aff_ok = bool(self._kernel32.SetProcessAffinityMask(current_proc, affinity_mask))
+            aff_ok = bool(self._kernel32.SetProcessAffinityMask(current_proc, applied_mask))
             self._affinity_set = prio_ok and aff_ok
             return self._affinity_set
         except Exception as exc:
             logger.warning("Failed to configure process priority/affinity: %s", exc)
             return False
+
+    def _available_affinity_mask(self) -> int:
+        """Return the CPUs Windows currently allows this process to run on.
+
+        Returns:
+            int: Bitmask of usable CPUs, or 0 when Windows does not report one (the caller then
+            applies the requested mask unchanged).
+        """
+        if self._kernel32 is None:
+            return 0
+        process_mask = ctypes.c_size_t(0)
+        system_mask = ctypes.c_size_t(0)
+        try:
+            current_proc = self._kernel32.GetCurrentProcess()
+            if not self._kernel32.GetProcessAffinityMask(current_proc, ctypes.byref(process_mask), ctypes.byref(system_mask)):
+                return 0
+        except Exception as exc:
+            logger.warning("Could not read the process affinity mask: %s", exc)
+            return 0
+        return int(process_mask.value) or int(system_mask.value)
+
+    def _clamp_affinity_mask(self, requested_mask: int) -> int:
+        """Intersect a requested affinity mask with the CPUs this process may use.
+
+        The default P-core mask assumes at least eight logical CPUs. On a smaller machine,
+        a container or a CI runner, Windows rejects SetProcessAffinityMask with
+        ERROR_INVALID_PARAMETER for the bits it does not have, so the whole call failed.
+        Clamping keeps the intent (pin to the low cores this process owns) and lets the call
+        succeed.
+
+        Args:
+            requested_mask: Bitmask the caller asked for.
+
+        Returns:
+            int: The requested mask intersected with the available mask, or the requested mask
+            unchanged when intersection would leave nothing selected.
+        """
+        available = self._available_affinity_mask()
+        if available == 0:
+            return requested_mask
+        clamped = requested_mask & available
+        if clamped == 0:
+            logger.warning(
+                "Requested affinity mask selects no usable CPU; using the available mask",
+                extra={"requested_mask": hex(requested_mask), "available_mask": hex(available)},
+            )
+            return available
+        if clamped != requested_mask:
+            logger.info(
+                "Affinity mask clamped to the CPUs this process may use",
+                extra={"requested_mask": hex(requested_mask), "applied_mask": hex(clamped)},
+            )
+        return clamped
 
     def disable_power_throttling(self) -> bool:
         """Disable Windows 11 power throttling and efficiency mode for this process.
