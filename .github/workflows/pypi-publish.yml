@@ -76,7 +76,7 @@ jobs:
         run: python scripts/publish_pypi.py --dry-run
 
       - name: Upload distributions
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
