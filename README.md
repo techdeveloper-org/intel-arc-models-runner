@@ -314,7 +314,29 @@ arc-runner embed nomic-embed-text "What is Intel Arc GPU?" --device NPU
 
 `arc-runner serve` exposes `POST /v1/messages`, so you can point Claude Code at it the same way you would point it at Ollama or OpenCode — no Anthropic API key needed, inference runs locally on your Intel Arc GPU or NPU.
 
-### Step 1 — Start the server
+### Quick Launch (Isolated — Does Not Affect Your Existing Claude Code Login)
+
+Use the launcher scripts in `scripts/` so your saved `claude.ai` login, `~/.claude/settings.json`, and persistent shell environment stay completely untouched:
+
+**Windows PowerShell** (auto-starts `arc-runner serve` on GPU and stops it when you exit):
+
+```powershell
+arc-runner pull qwen-2.5-3b
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -StartServer -ProjectDir C:\path\to\your\project
+```
+
+**Bash / Linux / macOS:**
+
+```bash
+arc-runner pull qwen-2.5-3b
+./scripts/run-claude-code.sh --model qwen-2.5-3b --start-server --project /path/to/your/project
+```
+
+If you already started `arc-runner serve` in another terminal, omit `-StartServer` / `--start-server`.
+
+### Manual Setup (Step-by-Step)
+
+#### Step 1 — Start the server
 
 ```bash
 arc-runner pull llama-3.2-3b

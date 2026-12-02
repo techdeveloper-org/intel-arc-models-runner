@@ -1,0 +1,247 @@
+"""Tests for the isolated Claude Code launcher scripts."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Iterator
+
+import pytest
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PS1_SCRIPT = REPO_ROOT / "scripts" / "run-claude-code.ps1"
+SH_SCRIPT = REPO_ROOT / "scripts" / "run-claude-code.sh"
+
+
+class _MockRunnerHandler(BaseHTTPRequestHandler):
+    """Minimal HTTP handler mimicking arc-runner /health and /v1/models."""
+
+    def do_GET(self) -> None:
+        """Serve mock health and models JSON responses."""
+        if self.path == "/health":
+            payload = json.dumps({"status": "ok"}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        if self.path == "/v1/models":
+            payload = json.dumps({"data": [{"id": "qwen-2.5-3b"}]}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+
+        self.send_response(404)
+        self.end_headers()
+
+    def log_message(self, format: str, *args: object) -> None:
+        """Silence HTTP request logs during pytest runs."""
+        return
+
+
+@pytest.fixture()
+def mock_runner_url() -> Iterator[str]:
+    """Start a local mock arc-runner HTTP server and yield its base URL."""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _MockRunnerHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        host, port = server.server_address
+        yield f"http://{host}:{port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _find_powershell() -> str | None:
+    """Locate an available PowerShell executable on the host."""
+    return shutil.which("powershell") or shutil.which("pwsh")
+
+
+def _unused_port() -> int:
+    """Reserve and immediately release an unused localhost TCP port."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def test_launcher_scripts_are_utf8_without_bom() -> None:
+    """Verify launcher scripts exist, decode as UTF-8, and contain no BOM."""
+    for script_path in (PS1_SCRIPT, SH_SCRIPT):
+        assert script_path.is_file(), f"Missing launcher script: {script_path}"
+        raw = script_path.read_bytes()
+        assert not raw.startswith(b"\xef\xbb\xbf"), f"Unexpected UTF-8 BOM in {script_path}"
+        raw.decode("utf-8")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell test")
+def test_powershell_dry_run_isolates_and_restores_caller_env(
+    mock_runner_url: str,
+    tmp_path: Path,
+) -> None:
+    """Verify -DryRun succeeds and restores pre-existing caller environment variables."""
+    ps_exe = _find_powershell()
+    if ps_exe is None:
+        pytest.skip("PowerShell executable not available")
+
+    command = (
+        "$env:ANTHROPIC_API_KEY = 'existing-api-key'; "
+        "$env:ANTHROPIC_BASE_URL = 'https://api.anthropic.com'; "
+        "$env:ANTHROPIC_MODEL = 'claude-sonnet-4'; "
+        f"& '{PS1_SCRIPT}' -BaseUrl '{mock_runner_url}' -Model 'qwen-2.5-3b' "
+        f"-ProjectDir '{tmp_path}' -DryRun; "
+        "$code = $LASTEXITCODE; "
+        "Write-Output \"AFTER_EXIT=$code\"; "
+        "Write-Output \"AFTER_API_KEY=$env:ANTHROPIC_API_KEY\"; "
+        "Write-Output \"AFTER_BASE_URL=$env:ANTHROPIC_BASE_URL\"; "
+        "Write-Output \"AFTER_MODEL=$env:ANTHROPIC_MODEL\""
+    )
+    proc = subprocess.run(
+        [ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    stdout = proc.stdout
+    assert "DRY_RUN=true" in stdout
+    assert f"BASE_URL={mock_runner_url}" in stdout
+    assert "MODEL=qwen-2.5-3b" in stdout
+    assert "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true" in stdout
+    assert "AFTER_EXIT=0" in stdout
+    assert "AFTER_API_KEY=existing-api-key" in stdout
+    assert "AFTER_BASE_URL=https://api.anthropic.com" in stdout
+    assert "AFTER_MODEL=claude-sonnet-4" in stdout
+
+    temp_line = next(
+        line.split("=", 1)[1].strip()
+        for line in stdout.splitlines()
+        if line.startswith("TEMP_SETTINGS=")
+    )
+    assert not Path(temp_line).exists(), "Temporary settings file was not cleaned up"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell test")
+def test_powershell_fails_cleanly_when_server_unreachable() -> None:
+    """Verify launcher exits non-zero with guidance when server is not running."""
+    ps_exe = _find_powershell()
+    if ps_exe is None:
+        pytest.skip("PowerShell executable not available")
+
+    unreachable_url = f"http://127.0.0.1:{_unused_port()}"
+    proc = subprocess.run(
+        [
+            ps_exe,
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(PS1_SCRIPT),
+            "-BaseUrl",
+            unreachable_url,
+            "-DryRun",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+    )
+
+    assert proc.returncode != 0
+    combined = proc.stdout + proc.stderr
+    assert "not reachable" in combined.lower()
+    assert "-StartServer" in combined
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell test")
+def test_powershell_rejects_missing_project_dir(mock_runner_url: str, tmp_path: Path) -> None:
+    """Verify launcher fails early when -ProjectDir points to a missing path."""
+    ps_exe = _find_powershell()
+    if ps_exe is None:
+        pytest.skip("PowerShell executable not available")
+
+    missing_dir = tmp_path / "does-not-exist"
+    proc = subprocess.run(
+        [
+            ps_exe,
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(PS1_SCRIPT),
+            "-BaseUrl",
+            mock_runner_url,
+            "-ProjectDir",
+            str(missing_dir),
+            "-DryRun",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=20,
+    )
+
+    assert proc.returncode != 0
+    assert "does not exist" in (proc.stdout + proc.stderr).lower()
+
+
+def _find_usable_bash() -> Path | None:
+    """Locate a working Bash binary, skipping Windows System32 WSL stubs."""
+    candidates: list[Path] = []
+    which_bash = shutil.which("bash")
+    if which_bash:
+        candidates.append(Path(which_bash))
+    if sys.platform == "win32":
+        candidates.extend(
+            [
+                Path(r"C:\Program Files\Git\bin\bash.exe"),
+                Path(r"C:\Program Files\Git\usr\bin\bash.exe"),
+            ]
+        )
+
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        if sys.platform == "win32" and "system32" in str(candidate).lower():
+            continue
+        return candidate
+    return None
+
+
+def test_bash_launcher_uses_lf_and_isolation_flags() -> None:
+    """Verify scripts/run-claude-code.sh uses LF endings and isolated env launch."""
+    raw = SH_SCRIPT.read_bytes()
+    assert b"\r\n" not in raw, "Bash launcher must use LF line endings, not CRLF"
+    text = raw.decode("utf-8")
+    assert "env -u ANTHROPIC_API_KEY" in text
+    assert '--settings "$TEMP_SETTINGS"' in text
+    assert "trap cleanup EXIT INT TERM" in text
+
+
+def test_bash_launcher_syntax_valid() -> None:
+    """Verify scripts/run-claude-code.sh passes bash -n syntax validation when bash works."""
+    bash_exe = _find_usable_bash()
+    if bash_exe is None:
+        pytest.skip("Usable bash executable not available")
+
+    check = subprocess.run(
+        [str(bash_exe), "-n", str(SH_SCRIPT)],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert check.returncode == 0, check.stderr

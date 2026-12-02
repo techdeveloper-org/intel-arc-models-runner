@@ -53,6 +53,32 @@ Up-check: `curl http://127.0.0.1:11434/health` answers `{"status":"ok"}` (HTTP 2
 
 ## 2. Point Claude Code at it
 
+### Recommended: Use the isolated launcher script (keeps your existing Claude Code login untouched)
+
+Use the built-in launcher script so all `ANTHROPIC_*` overrides are scoped **only to that session** via process-level environment variables and an ephemeral `--settings` file. Your existing `claude.ai` OAuth login, `~/.claude/settings.json`, `~/.claude/.credentials.json`, and persistent shell variables are never modified.
+
+**Windows PowerShell:**
+
+```powershell
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -StartServer
+```
+
+Or run against a project folder when `arc-runner serve` is already running:
+
+```powershell
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -ProjectDir C:\path\to\your\project
+```
+
+**Bash / Linux / macOS:**
+
+```bash
+./scripts/run-claude-code.sh --model qwen-2.5-3b --start-server
+```
+
+Pass `-DryRun` (PowerShell) or `--dry-run` (Bash) to inspect the resolved configuration before launching `claude`.
+
+### Manual environment setup (per shell session)
+
 Bash:
 
 ```bash
