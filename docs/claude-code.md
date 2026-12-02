@@ -84,6 +84,8 @@ The launcher also trims what a small local model has to read, because every MCP 
 - `--strict-mcp-config` is always passed, so MCP servers from your global or project config are **not** loaded. Opt in explicitly with `-McpConfig <path>` (PowerShell) or `--mcp-config <path>` (Bash).
 - `--tools` restricts the built-in tools to `Read,Edit,Write,Bash,Glob,Grep` by default. Change it with `-Tools` / `--tools` (for example `-Tools "Read,Edit,Write,Bash"`).
 - `--effort low` keeps the session at the lowest effort level by default. Change it with `-Effort` / `--effort` (`low`, `medium`, `high`, `xhigh`, `max`).
+- `--setting-sources project,local`, `--disable-slash-commands`, and `--exclude-dynamic-system-prompt-sections` are passed by default so global `~/.claude/CLAUDE.md`, `~/.claude/rules/`, and skill lists do not bloat turn 1. Override with `-SettingSources` / `--setting-sources` or `-AllowSlashCommands` / `--allow-slash-commands`.
+- `-StartServer` / `--start-server` passes `--default-model` so the model compiles and loads before the interactive session opens. On GPU, `OpenVINOGenAIEngine` enables `SchedulerConfig.enable_prefix_caching = True` by default (opt out with `ARC_PREFIX_CACHING=off`) so repeated system-prompt/tool prefixes are reused across turns.
 
 ```powershell
 .\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -Tools "Read,Edit,Bash" -Effort low

@@ -268,3 +268,17 @@ def test_bash_launcher_syntax_valid() -> None:
         timeout=10,
     )
     assert check.returncode == 0, check.stderr
+
+
+def test_launchers_prewarm_default_model_and_trim_settings() -> None:
+    """Launchers must pre-load the selected model on -StartServer and trim global settings/slash-commands."""
+    ps_text = PS1_SCRIPT.read_text(encoding="utf-8")
+    sh_text = SH_SCRIPT.read_text(encoding="utf-8")
+    assert '"--default-model", $Model' in ps_text
+    assert '--default-model "$MODEL"' in sh_text
+    assert '"--setting-sources", $SettingSources' in ps_text
+    assert '--setting-sources "$SETTING_SOURCES"' in sh_text
+    assert '"--disable-slash-commands"' in ps_text
+    assert "--disable-slash-commands" in sh_text
+    assert '"--exclude-dynamic-system-prompt-sections"' in ps_text
+    assert "--exclude-dynamic-system-prompt-sections" in sh_text

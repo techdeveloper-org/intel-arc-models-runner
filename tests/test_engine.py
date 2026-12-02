@@ -532,3 +532,43 @@ def test_load_model_when_synthesized_tokenizer_is_rejected_falls_back_to_embedde
     assert engine.is_loaded
     assert ctor.call_count == 1
     assert ctor.call_args.args[0] == str(tmp_path)
+
+
+def test_load_model_gpu_enables_prefix_caching_by_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """GPU pipeline load must enable KV prefix caching by default to avoid re-prefilling static prompts."""
+    monkeypatch.delenv("ARC_PREFIX_CACHING", raising=False)
+    engine = OpenVINOGenAIEngine()
+    pipeline = mock.MagicMock()
+    created_schedulers: list[object] = []
+
+    class FakeSchedulerConfig:
+        def __init__(self) -> None:
+            self.enable_prefix_caching = False
+            created_schedulers.append(self)
+
+    with mock.patch("openvino_genai.SchedulerConfig", FakeSchedulerConfig, create=True), mock.patch(
+        "openvino_genai.LLMPipeline", return_value=pipeline
+    ) as ctor:
+        engine.load_model(str(tmp_path), device="GPU")
+
+    assert len(created_schedulers) == 1
+    assert created_schedulers[0].enable_prefix_caching is True
+    assert ctor.call_args.kwargs.get("scheduler_config") is created_schedulers[0]
+
+
+def test_load_model_gpu_respects_arc_prefix_caching_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Setting ARC_PREFIX_CACHING=off must opt out of automatic GPU prefix caching."""
+    monkeypatch.setenv("ARC_PREFIX_CACHING", "off")
+    engine = OpenVINOGenAIEngine()
+    pipeline = mock.MagicMock()
+
+    class FakeSchedulerConfig:
+        def __init__(self) -> None:
+            self.enable_prefix_caching = False
+
+    with mock.patch("openvino_genai.SchedulerConfig", FakeSchedulerConfig, create=True), mock.patch(
+        "openvino_genai.LLMPipeline", return_value=pipeline
+    ) as ctor:
+        engine.load_model(str(tmp_path), device="GPU")
+
+    assert "scheduler_config" not in ctor.call_args.kwargs

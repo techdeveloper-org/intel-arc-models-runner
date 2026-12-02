@@ -13,6 +13,8 @@ MAX_TOKENS="2048"
 PROJECT_DIR=""
 TOOLS="Read,Edit,Write,Bash,Glob,Grep"
 EFFORT="low"
+SETTING_SOURCES="project,local"
+ALLOW_SLASH_COMMANDS="false"
 MCP_CONFIG=""
 STARTUP_TIMEOUT="30"
 START_SERVER="false"
@@ -33,6 +35,8 @@ Options:
   --project <path>          Directory in which to launch Claude Code
   --tools <list>            Built-in tools exposed to the model (default: Read,Edit,Write,Bash,Glob,Grep)
   --effort <level>          Session effort: low, medium, high, xhigh, max (default: low)
+  --setting-sources <list>  Claude setting sources to load (default: project,local)
+  --allow-slash-commands    Include slash command/skill prompts (disabled by default)
   --mcp-config <path>       Optional MCP config JSON; without it no MCP servers are loaded
   --startup-timeout <sec>   Wait timeout for --start-server health check (default: 30)
   --start-server            Start arc-runner serve automatically and stop it on exit
@@ -85,6 +89,14 @@ while [[ $# -gt 0 ]]; do
           ;;
       esac
       shift 2
+      ;;
+    --setting-sources)
+      SETTING_SOURCES="${2:?Missing value for --setting-sources}"
+      shift 2
+      ;;
+    --allow-slash-commands)
+      ALLOW_SLASH_COMMANDS="true"
+      shift
       ;;
     --mcp-config)
       MCP_CONFIG="${2:?Missing value for --mcp-config}"
@@ -174,9 +186,9 @@ if ! check_health; then
   fi
 
   if command -v arc-runner >/dev/null 2>&1; then
-    arc-runner serve --host "$HOST_ADDR" --port "$PORT" >/dev/null 2>&1 &
+    arc-runner serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" >/dev/null 2>&1 &
+    python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
   else
     echo "Error: Neither 'arc-runner' nor 'python3' was found in PATH." >&2
     exit 1
@@ -234,7 +246,10 @@ echo "  Project  : ${RESOLVED_PROJECT_DIR}"
 echo "  Tools    : ${TOOLS} (effort: ${EFFORT}, MCP servers: disabled unless --mcp-config)"
 echo "  Login    : Existing ~/.claude login/config remains untouched"
 
-LAUNCH_ARGS=(--settings "$TEMP_SETTINGS" --model "$MODEL" --strict-mcp-config --tools "$TOOLS" --effort "$EFFORT")
+LAUNCH_ARGS=(--settings "$TEMP_SETTINGS" --model "$MODEL" --strict-mcp-config --tools "$TOOLS" --effort "$EFFORT" --setting-sources "$SETTING_SOURCES" --exclude-dynamic-system-prompt-sections)
+if [[ "$ALLOW_SLASH_COMMANDS" != "true" ]]; then
+  LAUNCH_ARGS+=(--disable-slash-commands)
+fi
 if [[ -n "$MCP_CONFIG" ]]; then
   LAUNCH_ARGS+=(--mcp-config "$MCP_CONFIG")
 fi

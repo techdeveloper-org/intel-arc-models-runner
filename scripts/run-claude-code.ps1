@@ -19,6 +19,8 @@ param(
     [string]$Tools = "Read,Edit,Write,Bash,Glob,Grep",
     [ValidateSet("low", "medium", "high", "xhigh", "max")]
     [string]$Effort = "low",
+    [string]$SettingSources = "project,local",
+    [switch]$AllowSlashCommands,
     [string]$McpConfig = "",
     [int]$StartupTimeoutSeconds = 30,
     [switch]$StartServer,
@@ -44,6 +46,8 @@ Options:
   -ProjectDir <path>             Directory in which to launch Claude Code
   -Tools <list>                  Built-in tools exposed to the model (default: Read,Edit,Write,Bash,Glob,Grep)
   -Effort <level>                Session effort: low, medium, high, xhigh, max (default: low)
+  -SettingSources <sources>      Claude setting sources to load (default: project,local)
+  -AllowSlashCommands            Include slash command/skill prompts (disabled by default)
   -McpConfig <path>              Optional MCP config JSON; without it no MCP servers are loaded
   -StartupTimeoutSeconds <n>     Wait timeout for -StartServer health check (default: 30)
   -StartServer                   Start arc-runner serve automatically and stop it on exit
@@ -139,11 +143,11 @@ try {
                 exit 1
             }
             $startedServerProcess = Start-Process -FilePath $pythonCmd.Source `
-                -ArgumentList @("-m", "arc_runner.cli.main", "serve", "--host", $HostAddr, "--port", "$Port") `
+                -ArgumentList @("-m", "arc_runner.cli.main", "serve", "--host", $HostAddr, "--port", "$Port", "--default-model", $Model) `
                 -PassThru -WindowStyle Hidden
         } else {
             $startedServerProcess = Start-Process -FilePath $runnerCmd.Source `
-                -ArgumentList @("serve", "--host", $HostAddr, "--port", "$Port") `
+                -ArgumentList @("serve", "--host", $HostAddr, "--port", "$Port", "--default-model", $Model) `
                 -PassThru -WindowStyle Hidden
         }
 
@@ -233,8 +237,13 @@ try {
         "--model", $Model,
         "--strict-mcp-config",
         "--tools", $Tools,
-        "--effort", $Effort
+        "--effort", $Effort,
+        "--setting-sources", $SettingSources,
+        "--exclude-dynamic-system-prompt-sections"
     )
+    if (-not $AllowSlashCommands) {
+        $launchArgs += "--disable-slash-commands"
+    }
     if (-not [string]::IsNullOrWhiteSpace($McpConfig)) {
         $launchArgs += @("--mcp-config", $McpConfig)
     }

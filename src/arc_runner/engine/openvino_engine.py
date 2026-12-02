@@ -52,6 +52,7 @@ logger = get_logger("engine.openvino")
 KV_PRECISION_ENV = "ARC_KV_CACHE_PRECISION"
 CACHE_DIR_ENV = "ARC_CACHE_DIR"
 WARMUP_ENV = "ARC_WARMUP_ON_LOAD"
+PREFIX_CACHING_ENV = "ARC_PREFIX_CACHING"
 DEVICE_KEY_MAX_LEN = 64
 WARMUP_PROMPT = "Hello."
 WARMUP_MAX_NEW_TOKENS = 4
@@ -259,6 +260,7 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         warmup_on = self._warmup_on_load_enabled()
         try:
             import openvino_genai as ov_genai
+            self._attach_gpu_scheduler_config(ov_genai, normalized_device, device_props)
             tokenizer_dir = self._tokenizer_directory(pipeline_target, model_dir)
             tokenizer = None
             if tokenizer_dir is not None:
@@ -384,6 +386,30 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
             props.setdefault("KV_CACHE_PRECISION", requested_precision)
         self._kv_cache_precision = str(props.get("KV_CACHE_PRECISION", ""))
         return props
+
+    @staticmethod
+    def _attach_gpu_scheduler_config(ov_genai: Any, device: str, props: Dict[str, Any]) -> None:
+        """Enable OpenVINO GenAI KV prefix caching on GPU unless disabled by caller or env.
+
+        Args:
+            ov_genai: Imported ``openvino_genai`` module.
+            device: Normalized target device string.
+            props: Pipeline properties dict mutated in place.
+        """
+        if not device.startswith("GPU") or "scheduler_config" in props:
+            return
+        if os.environ.get(PREFIX_CACHING_ENV, "").strip().lower() in ("off", "false", "0", "no"):
+            return
+        scheduler_cls = getattr(ov_genai, "SchedulerConfig", None)
+        if not callable(scheduler_cls):
+            return
+        try:
+            scheduler = scheduler_cls()
+            if hasattr(scheduler, "enable_prefix_caching"):
+                scheduler.enable_prefix_caching = True
+                props["scheduler_config"] = scheduler
+        except Exception as exc:  # noqa: BLE001 - optional binding feature
+            logger.debug("GPU prefix caching unavailable", extra={"reason": str(exc)})
 
     def tokenize(self, prompt: str) -> Optional[List[int]]:
         """Return the prompt's token ids from the loaded pipeline's tokenizer.
