@@ -316,7 +316,7 @@ def create_app(
         Returns:
             Dictionary containing detected GPU, NPU, CPU capabilities and SiliconProfile tier.
         """
-        from arc_runner.hardware.silicon_profiles import SiliconProfiler
+        from arc_runner.devices.silicon_profiles import SiliconProfiler
 
         detector = DeviceDetector()
         topology = await asyncio.to_thread(detector.detect_topology)

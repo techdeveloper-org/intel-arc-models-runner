@@ -8,12 +8,12 @@ from pathlib import Path
 import json
 import pytest
 
-from arc_runner.benchmarks.bottleneck_analyzer import (
+from arc_runner.benchmark.bottleneck_analyzer import (
     BottleneckAnalysisError,
     BottleneckDiagnosisDto,
     SiliconBottleneckAnalyzer,
 )
-from arc_runner.benchmarks.silicon_telemetry import (
+from arc_runner.benchmark.silicon_telemetry import (
     SiliconTelemetryLogger,
     SiliconTelemetryMetricsDto,
     TelemetryLoggingError,

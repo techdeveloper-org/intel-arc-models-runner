@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from arc_runner.engine.npu_detector import NpuInfo
-from arc_runner.hardware.silicon_profiles import SiliconProfile, SiliconProfiler, SiliconTier
+from arc_runner.devices.silicon_profiles import SiliconProfile, SiliconProfiler, SiliconTier
 
 
 class TestSiliconProfiles:

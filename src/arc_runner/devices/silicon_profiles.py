@@ -14,7 +14,7 @@ from typing import Optional
 from arc_runner.core.logging import get_logger
 from arc_runner.engine.npu_detector import NpuDetector
 
-logger = get_logger("arc_runner.hardware.silicon_profiles")
+logger = get_logger("arc_runner.devices.silicon_profiles")
 
 
 class SiliconTier(str, Enum):

@@ -9,11 +9,11 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from arc_runner.benchmarks.silicon_telemetry import SiliconTelemetryMetricsDto
+from arc_runner.benchmark.silicon_telemetry import SiliconTelemetryMetricsDto
 from arc_runner.core.exceptions import ArcRunnerError
 from arc_runner.core.logging import get_logger
 
-logger = get_logger("arc_runner.benchmarks.bottleneck_analyzer")
+logger = get_logger("arc_runner.benchmark.bottleneck_analyzer")
 
 
 class BottleneckAnalysisError(ArcRunnerError):

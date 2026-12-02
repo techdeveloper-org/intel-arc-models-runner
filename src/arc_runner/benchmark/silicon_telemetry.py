@@ -17,7 +17,7 @@ import numpy as np
 from arc_runner.core.exceptions import ArcRunnerError
 from arc_runner.core.logging import get_logger
 
-logger = get_logger("arc_runner.benchmarks.silicon_telemetry")
+logger = get_logger("arc_runner.benchmark.silicon_telemetry")
 
 
 class TelemetryLoggingError(ArcRunnerError):

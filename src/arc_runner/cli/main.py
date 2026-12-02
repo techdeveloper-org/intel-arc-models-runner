@@ -423,7 +423,7 @@ def handle_benchmark(
     console = Console()
 
     if analyze_path:
-        from arc_runner.benchmarks.bottleneck_analyzer import SiliconBottleneckAnalyzer
+        from arc_runner.benchmark.bottleneck_analyzer import SiliconBottleneckAnalyzer
         try:
             diagnosis = SiliconBottleneckAnalyzer.analyze_file(Path(analyze_path))
             report_text = SiliconBottleneckAnalyzer.format_diagnostic_report(diagnosis)
@@ -449,7 +449,7 @@ def handle_benchmark(
         )
 
         try:
-            from arc_runner.benchmarks.silicon_telemetry import SiliconTelemetryLogger
+            from arc_runner.benchmark.silicon_telemetry import SiliconTelemetryLogger
             tel_logger = SiliconTelemetryLogger()
             tel_logger.start_benchmark(model_name=model_id, device=device, prompt_tokens=16)
             tel_logger.record_prefill(duration_ms=getattr(summary, "avg_ttft_ms", 150.0))
