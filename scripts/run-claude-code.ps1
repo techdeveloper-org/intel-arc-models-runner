@@ -15,8 +15,11 @@ param(
     [int]$Port = 11434,
     [string]$BaseUrl = "",
     [int]$MaxTokens = 2048,
-    [string]$Device = "GPU",
     [string]$ProjectDir = "",
+    [string]$Tools = "Read,Edit,Write,Bash,Glob,Grep",
+    [ValidateSet("low", "medium", "high", "xhigh", "max")]
+    [string]$Effort = "low",
+    [string]$McpConfig = "",
     [int]$StartupTimeoutSeconds = 30,
     [switch]$StartServer,
     [switch]$DryRun,
@@ -38,8 +41,10 @@ Options:
   -Port <port>                   Runner port (default: 11434)
   -BaseUrl <url>                 Full runner URL override (default: http://127.0.0.1:11434)
   -MaxTokens <n>                 CLAUDE_CODE_MAX_OUTPUT_TOKENS value (default: 2048)
-  -Device <dev>                  Device passed to arc-runner serve with -StartServer (default: GPU)
   -ProjectDir <path>             Directory in which to launch Claude Code
+  -Tools <list>                  Built-in tools exposed to the model (default: Read,Edit,Write,Bash,Glob,Grep)
+  -Effort <level>                Session effort: low, medium, high, xhigh, max (default: low)
+  -McpConfig <path>              Optional MCP config JSON; without it no MCP servers are loaded
   -StartupTimeoutSeconds <n>     Wait timeout for -StartServer health check (default: 30)
   -StartServer                   Start arc-runner serve automatically and stop it on exit
   -DryRun                        Validate server and print isolated launch configuration without starting claude
@@ -122,7 +127,7 @@ $locationPushed = $false
 try {
     if (-not (Test-RunnerHealth -Url $resolvedBaseUrl)) {
         if (-not $StartServer) {
-            Write-Error "arc-runner server is not reachable at $resolvedBaseUrl. Start it with 'arc-runner serve --device $Device' or pass -StartServer."
+            Write-Error "arc-runner server is not reachable at $resolvedBaseUrl. Start it with 'arc-runner serve' or pass -StartServer."
             exit 1
         }
 
@@ -134,11 +139,11 @@ try {
                 exit 1
             }
             $startedServerProcess = Start-Process -FilePath $pythonCmd.Source `
-                -ArgumentList @("-m", "arc_runner.cli.main", "serve", "--host", $HostAddr, "--port", "$Port", "--device", $Device) `
+                -ArgumentList @("-m", "arc_runner.cli.main", "serve", "--host", $HostAddr, "--port", "$Port") `
                 -PassThru -WindowStyle Hidden
         } else {
             $startedServerProcess = Start-Process -FilePath $runnerCmd.Source `
-                -ArgumentList @("serve", "--host", $HostAddr, "--port", "$Port", "--device", $Device) `
+                -ArgumentList @("serve", "--host", $HostAddr, "--port", "$Port") `
                 -PassThru -WindowStyle Hidden
         }
 
@@ -198,6 +203,10 @@ try {
         Write-Output "MODEL=$Model"
         Write-Output "HAIKU_MODEL=$resolvedHaikuModel"
         Write-Output "PROJECT_DIR=$resolvedProjectDir"
+        Write-Output "TOOLS=$Tools"
+        Write-Output "EFFORT=$Effort"
+        Write-Output "STRICT_MCP_CONFIG=true"
+        Write-Output "MCP_CONFIG=$McpConfig"
         Write-Output "TEMP_SETTINGS=$tempSettingsPath"
         Write-Output "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true"
         exit 0
@@ -216,9 +225,24 @@ try {
     Write-Host "  Endpoint : $resolvedBaseUrl" -ForegroundColor Gray
     Write-Host "  Model    : $Model (Haiku: $resolvedHaikuModel)" -ForegroundColor Gray
     Write-Host "  Project  : $resolvedProjectDir" -ForegroundColor Gray
+    Write-Host "  Tools    : $Tools (effort: $Effort, MCP servers: disabled unless -McpConfig)" -ForegroundColor Gray
     Write-Host "  Login    : Existing ~/.claude login/config remains untouched" -ForegroundColor Green
 
-    & $claudeCmd.Source --settings $tempSettingsPath --model $Model @ClaudeArgs
+    $launchArgs = @(
+        "--settings", $tempSettingsPath,
+        "--model", $Model,
+        "--strict-mcp-config",
+        "--tools", $Tools,
+        "--effort", $Effort
+    )
+    if (-not [string]::IsNullOrWhiteSpace($McpConfig)) {
+        $launchArgs += @("--mcp-config", $McpConfig)
+    }
+    if ($null -ne $ClaudeArgs) {
+        $launchArgs += $ClaudeArgs
+    }
+
+    & $claudeCmd.Source @launchArgs
     $claudeExitCode = if ($null -ne $LASTEXITCODE) { $LASTEXITCODE } else { 0 }
     exit $claudeExitCode
 }

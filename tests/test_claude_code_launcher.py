@@ -121,6 +121,9 @@ def test_powershell_dry_run_isolates_and_restores_caller_env(
     assert "DRY_RUN=true" in stdout
     assert f"BASE_URL={mock_runner_url}" in stdout
     assert "MODEL=qwen-2.5-3b" in stdout
+    assert "TOOLS=Read,Edit,Write,Bash,Glob,Grep" in stdout
+    assert "EFFORT=low" in stdout
+    assert "STRICT_MCP_CONFIG=true" in stdout
     assert "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true" in stdout
     assert "AFTER_EXIT=0" in stdout
     assert "AFTER_API_KEY=existing-api-key" in stdout
@@ -230,6 +233,26 @@ def test_bash_launcher_uses_lf_and_isolation_flags() -> None:
     assert "env -u ANTHROPIC_API_KEY" in text
     assert '--settings "$TEMP_SETTINGS"' in text
     assert "trap cleanup EXIT INT TERM" in text
+    assert "--strict-mcp-config" in text
+    assert '--tools "$TOOLS"' in text
+    assert '--effort "$EFFORT"' in text
+
+
+def test_powershell_launcher_passes_prompt_trimming_flags() -> None:
+    """The launcher must not let user MCP servers and unused tools bloat a small local model."""
+    text = PS1_SCRIPT.read_text(encoding="utf-8")
+    assert '"--strict-mcp-config"' in text
+    assert '"--tools", $Tools' in text
+    assert '"--effort", $Effort' in text
+    assert '"--mcp-config", $McpConfig' in text
+
+
+def test_launchers_do_not_pass_unsupported_serve_device_flag() -> None:
+    """``arc-runner serve`` has no --device option; passing it stops the server before it starts."""
+    ps_text = PS1_SCRIPT.read_text(encoding="utf-8")
+    sh_text = SH_SCRIPT.read_text(encoding="utf-8")
+    assert '"--device"' not in ps_text
+    assert "--device" not in sh_text
 
 
 def test_bash_launcher_syntax_valid() -> None:

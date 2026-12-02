@@ -10,8 +10,10 @@ HOST_ADDR="127.0.0.1"
 PORT="11434"
 BASE_URL=""
 MAX_TOKENS="2048"
-DEVICE="GPU"
 PROJECT_DIR=""
+TOOLS="Read,Edit,Write,Bash,Glob,Grep"
+EFFORT="low"
+MCP_CONFIG=""
 STARTUP_TIMEOUT="30"
 START_SERVER="false"
 DRY_RUN="false"
@@ -28,8 +30,10 @@ Options:
   --port <port>             Runner port (default: 11434)
   --base-url <url>          Full runner URL override (default: http://127.0.0.1:11434)
   --max-tokens <n>          CLAUDE_CODE_MAX_OUTPUT_TOKENS value (default: 2048)
-  --device <dev>            Device passed to arc-runner serve with --start-server (default: GPU)
   --project <path>          Directory in which to launch Claude Code
+  --tools <list>            Built-in tools exposed to the model (default: Read,Edit,Write,Bash,Glob,Grep)
+  --effort <level>          Session effort: low, medium, high, xhigh, max (default: low)
+  --mcp-config <path>       Optional MCP config JSON; without it no MCP servers are loaded
   --startup-timeout <sec>   Wait timeout for --start-server health check (default: 30)
   --start-server            Start arc-runner serve automatically and stop it on exit
   --dry-run                 Validate server and print isolated launch configuration
@@ -63,12 +67,27 @@ while [[ $# -gt 0 ]]; do
       MAX_TOKENS="${2:?Missing value for --max-tokens}"
       shift 2
       ;;
-    --device)
-      DEVICE="${2:?Missing value for --device}"
-      shift 2
-      ;;
     --project)
       PROJECT_DIR="${2:?Missing value for --project}"
+      shift 2
+      ;;
+    --tools)
+      TOOLS="${2:?Missing value for --tools}"
+      shift 2
+      ;;
+    --effort)
+      EFFORT="${2:?Missing value for --effort}"
+      case "$EFFORT" in
+        low|medium|high|xhigh|max) ;;
+        *)
+          echo "Error: --effort must be one of low, medium, high, xhigh, max" >&2
+          exit 1
+          ;;
+      esac
+      shift 2
+      ;;
+    --mcp-config)
+      MCP_CONFIG="${2:?Missing value for --mcp-config}"
       shift 2
       ;;
     --startup-timeout)
@@ -150,14 +169,14 @@ check_health() {
 if ! check_health; then
   if [[ "$START_SERVER" != "true" ]]; then
     echo "Error: arc-runner server is not reachable at ${RESOLVED_BASE_URL}." >&2
-    echo "Start it with 'arc-runner serve --device ${DEVICE}' or pass --start-server." >&2
+    echo "Start it with 'arc-runner serve' or pass --start-server." >&2
     exit 1
   fi
 
   if command -v arc-runner >/dev/null 2>&1; then
-    arc-runner serve --host "$HOST_ADDR" --port "$PORT" --device "$DEVICE" >/dev/null 2>&1 &
+    arc-runner serve --host "$HOST_ADDR" --port "$PORT" >/dev/null 2>&1 &
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" --device "$DEVICE" >/dev/null 2>&1 &
+    python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" >/dev/null 2>&1 &
   else
     echo "Error: Neither 'arc-runner' nor 'python3' was found in PATH." >&2
     exit 1
@@ -194,6 +213,10 @@ if [[ "$DRY_RUN" == "true" ]]; then
   echo "MODEL=${MODEL}"
   echo "HAIKU_MODEL=${RESOLVED_HAIKU_MODEL}"
   echo "PROJECT_DIR=${RESOLVED_PROJECT_DIR}"
+  echo "TOOLS=${TOOLS}"
+  echo "EFFORT=${EFFORT}"
+  echo "STRICT_MCP_CONFIG=true"
+  echo "MCP_CONFIG=${MCP_CONFIG}"
   echo "TEMP_SETTINGS=${TEMP_SETTINGS}"
   echo "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true"
   exit 0
@@ -208,7 +231,13 @@ echo "Launching Claude Code (isolated local session)"
 echo "  Endpoint : ${RESOLVED_BASE_URL}"
 echo "  Model    : ${MODEL} (Haiku: ${RESOLVED_HAIKU_MODEL})"
 echo "  Project  : ${RESOLVED_PROJECT_DIR}"
+echo "  Tools    : ${TOOLS} (effort: ${EFFORT}, MCP servers: disabled unless --mcp-config)"
 echo "  Login    : Existing ~/.claude login/config remains untouched"
+
+LAUNCH_ARGS=(--settings "$TEMP_SETTINGS" --model "$MODEL" --strict-mcp-config --tools "$TOOLS" --effort "$EFFORT")
+if [[ -n "$MCP_CONFIG" ]]; then
+  LAUNCH_ARGS+=(--mcp-config "$MCP_CONFIG")
+fi
 
 cd "$RESOLVED_PROJECT_DIR"
 env -u ANTHROPIC_API_KEY \
@@ -220,4 +249,4 @@ env -u ANTHROPIC_API_KEY \
   CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS="1" \
   CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1" \
   CLAUDE_CODE_ATTRIBUTION_HEADER="0" \
-  claude --settings "$TEMP_SETTINGS" --model "$MODEL" ${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"}
+  claude "${LAUNCH_ARGS[@]}" ${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"}

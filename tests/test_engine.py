@@ -414,3 +414,121 @@ def test_extreme_temperature_greedy_decoding() -> None:
     """Verify that temperature=0.0 is permitted for deterministic greedy decoding."""
     config = GenerationConfig(temperature=0.0)
     assert config.temperature == 0.0
+
+# ----- chat template, sampling and stream buffer contracts -----
+
+
+def _engine_with_pipeline(tmp_path: Path, pipeline: object) -> OpenVINOGenAIEngine:
+    """Load an engine over a mocked pipeline without touching real silicon."""
+    engine = OpenVINOGenAIEngine()
+    with mock.patch("openvino_genai.LLMPipeline", return_value=pipeline):
+        engine.load_model(str(tmp_path), device="GPU")
+    return engine
+
+
+def test_build_ov_generation_config_sets_apply_chat_template_from_flag(tmp_path: Path) -> None:
+    """Pre-rendered prompts must not be wrapped a second time by the pipeline."""
+    pipeline = mock.MagicMock()
+    pipeline.get_tokenizer.return_value.get_eos_token_id.return_value = 151645
+    engine = _engine_with_pipeline(tmp_path, pipeline)
+
+    rendered = engine._build_ov_generation_config(GenerationConfig(apply_chat_template=False))
+    raw = engine._build_ov_generation_config(GenerationConfig(apply_chat_template=True))
+
+    assert rendered.apply_chat_template is False
+    assert raw.apply_chat_template is True
+
+
+@pytest.mark.parametrize("temperature,expected", [(0.0, False), (0.7, True)])
+def test_build_ov_generation_config_sets_do_sample_from_temperature(
+    tmp_path: Path, temperature: float, expected: bool
+) -> None:
+    """A positive temperature means sampling; zero keeps greedy decoding."""
+    pipeline = mock.MagicMock()
+    pipeline.get_tokenizer.return_value.get_eos_token_id.return_value = 151645
+    engine = _engine_with_pipeline(tmp_path, pipeline)
+
+    rendered = engine._build_ov_generation_config(GenerationConfig(temperature=temperature))
+
+    assert rendered.do_sample is expected
+
+
+def test_build_ov_generation_config_inherits_eos_from_tokenizer_when_request_leaves_it_unset(tmp_path: Path) -> None:
+    """Without an explicit stop id, generation stops at the tokenizer EOS instead of running away."""
+    pipeline = mock.MagicMock()
+    pipeline.get_tokenizer.return_value.get_eos_token_id.return_value = 151645
+    engine = _engine_with_pipeline(tmp_path, pipeline)
+
+    rendered = engine._build_ov_generation_config(GenerationConfig())
+
+    assert rendered.eos_token_id == 151645
+
+
+def test_build_ov_generation_config_keeps_explicit_stop_token_ids(tmp_path: Path) -> None:
+    """A caller-supplied stop id wins over the tokenizer EOS."""
+    pipeline = mock.MagicMock()
+    pipeline.get_tokenizer.return_value.get_eos_token_id.return_value = 151645
+    engine = _engine_with_pipeline(tmp_path, pipeline)
+
+    rendered = engine._build_ov_generation_config(GenerationConfig(stop_token_ids=[42]))
+
+    assert set(rendered.stop_token_ids) == {42}
+
+
+def test_generate_stream_stop_sequence_spanning_three_chunks_emits_prefix_only(tmp_path: Path) -> None:
+    """A stop sequence split across chunks must not leak and must not swallow the prefix."""
+    engine = OpenVINOGenAIEngine()
+
+    def fake_generate(prompt: str, config: object = None, streamer: object = None) -> None:
+        for token in ["Hello ", "AB", "CD", "EF", "IGNORED"]:
+            if callable(streamer) and streamer(token):
+                break
+
+    pipeline = mock.MagicMock()
+    pipeline.generate.side_effect = fake_generate
+
+    with mock.patch("openvino_genai.LLMPipeline", return_value=pipeline):
+        engine.load_model(str(tmp_path), device="GPU")
+        chunks = list(engine.generate_stream("Prompt", GenerationConfig(stop_strings=["ABCDEF"])))
+
+    text = "".join(chunk.text for chunk in chunks)
+    assert text == "Hello "
+
+
+def test_generate_stream_partial_stop_at_end_is_flushed_not_dropped(tmp_path: Path) -> None:
+    """Held-back characters are emitted when the stream ends without a full stop match."""
+    engine = OpenVINOGenAIEngine()
+
+    def fake_generate(prompt: str, config: object = None, streamer: object = None) -> None:
+        for token in ["ab", "xy"]:
+            if callable(streamer) and streamer(token):
+                break
+
+    pipeline = mock.MagicMock()
+    pipeline.generate.side_effect = fake_generate
+
+    with mock.patch("openvino_genai.LLMPipeline", return_value=pipeline):
+        engine.load_model(str(tmp_path), device="GPU")
+        chunks = list(engine.generate_stream("Prompt", GenerationConfig(stop_strings=["xyz"])))
+
+    assert "".join(chunk.text for chunk in chunks) == "abxy"
+
+def test_load_model_when_synthesized_tokenizer_is_rejected_falls_back_to_embedded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A corrupt derived tokenizer must not stop a model that the embedded one can still load."""
+    engine = OpenVINOGenAIEngine()
+    pipeline = mock.MagicMock()
+    monkeypatch.setattr(
+        OpenVINOGenAIEngine,
+        "_tokenizer_directory",
+        lambda self, pipeline_target, model_dir: tmp_path,
+    )
+    with mock.patch("openvino_genai.Tokenizer", side_effect=RuntimeError("bad tokenizer ir")), mock.patch(
+        "openvino_genai.LLMPipeline", return_value=pipeline
+    ) as ctor:
+        engine.load_model(str(tmp_path), device="GPU")
+
+    assert engine.is_loaded
+    assert ctor.call_count == 1
+    assert ctor.call_args.args[0] == str(tmp_path)

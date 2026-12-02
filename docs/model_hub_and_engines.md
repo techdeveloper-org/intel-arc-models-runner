@@ -69,8 +69,10 @@ arc-runner rm llama-3.2-3b
 Launch the asynchronous HTTP gateway on port 11434 (or custom port):
 
 ```bash
-arc-runner serve --host 127.0.0.1 --port 11434 --device GPU
+arc-runner serve --host 127.0.0.1 --port 11434
 ```
+
+The device is chosen per request by the serving routes (GPU for chat, transcription and image routes) and by `--device` on the one-shot CLI commands such as `benchmark`; `serve` itself has no `--device` option.
 
 - **Ollama Parity**: `/api/generate`, `/api/chat`, `/api/tags`, `/api/show`, `/api/pull`, `/api/delete`, `/api/copy`, `/api/version`
 - **OpenAI Parity**: `/v1/chat/completions`, `/v1/models`

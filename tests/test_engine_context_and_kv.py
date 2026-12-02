@@ -160,3 +160,34 @@ def test_speculative_generate_stream_over_context_raises_before_worker_starts() 
     with pytest.raises(ContextWindowExceededError):
         list(engine.generate_stream("p", GenerationConfig(max_new_tokens=20)))
     pipeline.generate.assert_not_called()
+
+
+def _truncating_engine(cap: int, max_context: int) -> tuple:
+    """Build an engine whose tokenizer caps every encode at a fixed token count."""
+    pipeline = mock.MagicMock()
+
+    def _encode(text: str, *args: Any, **kwargs: Any) -> Any:
+        count = min(len(text), cap)
+        return SimpleNamespace(input_ids=SimpleNamespace(shape=(1, count)))
+
+    pipeline.get_tokenizer.return_value.encode.side_effect = _encode
+    pipeline.generate.return_value = "ok"
+    engine = OpenVINOGenAIEngine(kv_manager=KVCacheManager(max_context_length=max_context))
+    engine._pipeline = pipeline
+    engine._is_loaded = True
+    engine._model_path = "model"
+    engine._device = "CPU"
+    return engine, pipeline
+
+
+def test_count_prompt_tokens_when_tokenizer_truncates_then_counts_beyond_the_cap() -> None:
+    """A capped tokenizer must not make an oversized prompt look like it fits."""
+    engine, _ = _truncating_engine(cap=8192, max_context=100000)
+    assert engine._count_prompt_tokens("a" * 40000) > 8192
+
+
+def test_check_request_fits_context_when_tokenizer_truncates_then_raises_instead_of_silently_cutting() -> None:
+    """The chunked recount feeds the context check, so an oversized prompt is rejected."""
+    engine, _ = _truncating_engine(cap=8192, max_context=10000)
+    with pytest.raises(ContextWindowExceededError):
+        engine._check_request_fits_context("a" * 40000, 100)

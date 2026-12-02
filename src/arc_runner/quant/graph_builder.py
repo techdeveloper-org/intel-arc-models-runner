@@ -141,8 +141,8 @@ class GraphSynthesisArtifactsDto:
 
     xml_path: Path
     bin_path: Path
-    tokenizer_xml: Path
-    detokenizer_xml: Path
+    tokenizer_xml: Optional[Path]
+    detokenizer_xml: Optional[Path]
     generation_config_json: Path
     config_json: Path
 
@@ -856,71 +856,35 @@ class OpenVINOGraphSynthesizer:
             json.dump(config, f, indent=2)
         return dest
 
-    def _emit_tokenizer_artifacts(self) -> Tuple[Path, Path]:
-        """Synthesize openvino_tokenizer.xml and openvino_detokenizer.xml.
+    def _emit_tokenizer_artifacts(self) -> Tuple[Optional[Path], Optional[Path]]:
+        """Emit real tokenizer artifacts when the output directory holds a GGUF container.
+
+        A synthetic graph has no vocabulary, so no tokenizer IR is invented for it. When a
+        ``model.gguf`` is present, the tokenizer is rebuilt from that container without the
+        embedded 8192-token cap; otherwise both paths are None and the caller must supply one.
 
         Returns:
-            Tuple[Path, Path]: Paths to tokenizer.xml and detokenizer.xml.
+            Tuple[Optional[Path], Optional[Path]]: Tokenizer and detokenizer XML paths, or
+            ``(None, None)`` when no GGUF container is available.
         """
-        tok_path = self._output_dir / "openvino_tokenizer.xml"
-        detok_path = self._output_dir / "openvino_detokenizer.xml"
-
-        tok_xml = (
-            '<?xml version="1.0"?>\n'
-            '<net name="openvino_tokenizer" version="11">\n'
-            '\t<layers>\n'
-            '\t\t<layer id="0" name="string_input" type="Parameter" version="opset1">\n'
-            '\t\t\t<data element_type="string" shape="?"/>\n'
-            '\t\t\t<output>\n'
-            '\t\t\t\t<port id="0" precision="STRING">\n'
-            '\t\t\t\t\t<dim>-1</dim>\n'
-            '\t\t\t\t</port>\n'
-            '\t\t\t</output>\n'
-            '\t\t</layer>\n'
-            '\t\t<layer id="1" name="input_ids" type="Result" version="opset1">\n'
-            '\t\t\t<input>\n'
-            '\t\t\t\t<port id="0" precision="I64"/>\n'
-            '\t\t\t</input>\n'
-            '\t\t</layer>\n'
-            '\t</layers>\n'
-            '\t<edges>\n'
-            '\t\t<edge from-layer="0" from-port="0" to-layer="1" to-port="0"/>\n'
-            '\t</edges>\n'
-            '</net>'
+        gguf = self._output_dir / "model.gguf"
+        if not gguf.is_file():
+            logger.warning(
+                "No GGUF container in the output directory; tokenizer artifacts are not invented",
+                extra={"output_dir": str(self._output_dir)},
+            )
+            return None, None
+        from arc_runner.quant.tokenizer_artifacts import (
+            DETOKENIZER_XML_FILENAME,
+            TOKENIZER_XML_FILENAME,
+            build_tokenizer_from_gguf,
         )
 
-        detok_xml = (
-            '<?xml version="1.0"?>\n'
-            '<net name="openvino_detokenizer" version="11">\n'
-            '\t<layers>\n'
-            '\t\t<layer id="0" name="token_ids" type="Parameter" version="opset1">\n'
-            '\t\t\t<data element_type="i64" shape="1,-1"/>\n'
-            '\t\t\t<output>\n'
-            '\t\t\t\t<port id="0" precision="I64">\n'
-            '\t\t\t\t\t<dim>1</dim>\n'
-            '\t\t\t\t\t<dim>-1</dim>\n'
-            '\t\t\t\t</port>\n'
-            '\t\t\t</output>\n'
-            '\t\t</layer>\n'
-            '\t\t<layer id="1" name="string_output" type="Result" version="opset1">\n'
-            '\t\t\t<input>\n'
-            '\t\t\t\t<port id="0" precision="STRING"/>\n'
-            '\t\t\t</input>\n'
-            '\t\t</layer>\n'
-            '\t</layers>\n'
-            '\t<edges>\n'
-            '\t\t<edge from-layer="0" from-port="0" to-layer="1" to-port="0"/>\n'
-            '\t</edges>\n'
-            '</net>'
-        )
+        max_length = int(self._hyperparams.context_window)
+        if build_tokenizer_from_gguf(gguf, self._output_dir, max_length) is None:
+            return None, None
+        return self._output_dir / TOKENIZER_XML_FILENAME, self._output_dir / DETOKENIZER_XML_FILENAME
 
-        with open(tok_path, "w", encoding="utf-8") as f:
-            f.write(tok_xml)
-
-        with open(detok_path, "w", encoding="utf-8") as f:
-            f.write(detok_xml)
-
-        return tok_path, detok_path
 
 
 def _extract_gguf_config_fields(
@@ -1042,7 +1006,7 @@ def package_gguf_for_openvino(
         raise GraphBuilderError(f"Invalid GGUF container '{src.name}': {exc}") from exc
 
     dst.mkdir(parents=True, exist_ok=True)
-    for stale_name in ("openvino_model.xml", "openvino_model.bin", "openvino_tokenizer.xml", "openvino_detokenizer.xml"):
+    for stale_name in ("openvino_model.xml", "openvino_model.bin"):
         stale_file = dst / stale_name
         if stale_file.exists():
             stale_file.unlink()
@@ -1071,5 +1035,20 @@ def package_gguf_for_openvino(
         "parameter_count": summary.total_parameters,
         "source_tag": source_tag or src.name,
     }
+
+    tokenizer_written = False
+    try:
+        from arc_runner.quant.tokenizer_artifacts import build_tokenizer_from_gguf
+
+        tokenizer_written = (
+            build_tokenizer_from_gguf(gguf_dest, dst, int(manifest["context_window"])) is not None
+        )
+    except Exception as exc:  # noqa: BLE001 - conversion is optional at package time
+        logger.warning(
+            "Tokenizer artifacts were not written; the embedded GGUF tokenizer stays in use",
+            extra={"reason": str(exc)},
+        )
+    manifest["tokenizer_artifacts"] = tokenizer_written
+
     (dst / "arc_model_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest

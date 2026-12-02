@@ -1,10 +1,11 @@
-"""Context window and KV-cache geometry resolution from the environment and a model's config.json.
+"""Context window and KV-cache geometry resolution from the environment and a model's own metadata.
 
 The context window enforced by the engines is a software budget. It comes, in priority order, from
 the ARC_CONTEXT_WINDOW environment variable, from ``max_position_embeddings`` in the model's own
-``config.json``, and finally from DEFAULT_CONTEXT_WINDOW. Model files are untrusted input: the file is
-size-capped, must be a JSON object, and every value is type- and range-checked. Nothing here
-allocates memory for the window; the KV cache stays lazy.
+``config.json``, from ``context_window`` in ``arc_model_manifest.json``, from the GGUF container's
+``*.context_length`` metadata, and finally from DEFAULT_CONTEXT_WINDOW. Model files are untrusted
+input: every file is size-capped, must be a JSON object, and every value is type- and range-checked.
+Nothing here allocates memory for the window; the KV cache stays lazy.
 """
 
 from dataclasses import dataclass
@@ -22,19 +23,25 @@ from arc_runner.core.constants import (
 )
 from arc_runner.core.exceptions import ConfigurationError
 from arc_runner.core.logging import get_logger
+from arc_runner.quant.gguf_parser import GGUFParser
 
 __all__ = [
     "CONTEXT_WINDOW_ENV",
+    "MANIFEST_FILENAME",
     "MAX_CONTEXT_WINDOW",
     "MAX_MODEL_CONFIG_BYTES",
     "KVGeometry",
     "parse_context_window_env",
+    "read_gguf_context_window",
     "read_kv_geometry",
+    "read_manifest_context_window",
     "read_model_config",
     "resolve_context_window",
 ]
 
 logger = get_logger(__name__)
+
+MANIFEST_FILENAME = "arc_model_manifest.json"
 
 _ENV_DIGITS = re.compile(r"[0-9]{1,%d}" % len(str(MAX_CONTEXT_WINDOW)))
 _MAX_GEOMETRY_VALUE = 2**20
@@ -139,15 +146,104 @@ def _positive_int(value: Any, upper: int) -> Optional[int]:
     return value
 
 
-def resolve_context_window(model_dir: Union[str, Path], env: Optional[Mapping[str, str]] = None) -> int:
-    """Resolve the context window: environment, then model config, then the default.
-
-    ``max_position_embeddings`` is the only config key read. rope scaling keys are ignored, so a
-    model whose usable length depends on scaling reports only what its config states. A model value
-    above MAX_CONTEXT_WINDOW is clamped to it with a WARNING. Each outcome is logged with its source.
+def read_manifest_context_window(model_dir: Union[str, Path]) -> Optional[int]:
+    """Read ``context_window`` from ``arc_model_manifest.json`` as untrusted input.
 
     Args:
-        model_dir: Model directory that may hold config.json.
+        model_dir: Model directory.
+
+    Returns:
+        Optional[int]: The recorded window, or None when the manifest is missing, unreadable,
+        oversized, not a JSON object, or has no valid ``context_window``.
+    """
+    path = Path(model_dir) / MANIFEST_FILENAME
+    try:
+        if not path.is_file():
+            return None
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_MODEL_CONFIG_BYTES + 1)
+    except OSError as exc:
+        logger.warning("Model manifest unreadable", extra={"model_dir": str(model_dir), "reason": type(exc).__name__})
+        return None
+    if len(data) > MAX_MODEL_CONFIG_BYTES:
+        logger.warning(
+            "Model manifest is larger than the size cap and was not parsed",
+            extra={"model_dir": str(model_dir), "cap_bytes": MAX_MODEL_CONFIG_BYTES},
+        )
+        return None
+    try:
+        document = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        logger.warning("Model manifest is not valid JSON", extra={"model_dir": str(model_dir), "reason": type(exc).__name__})
+        return None
+    if not isinstance(document, dict):
+        logger.warning("Model manifest is not a JSON object", extra={"model_dir": str(model_dir)})
+        return None
+    raw = document.get("context_window")
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw > MAX_CONTEXT_WINDOW:
+        logger.warning(
+            "Model manifest context_window above the cap; clamped",
+            extra={"model_value": raw, "context_window": MAX_CONTEXT_WINDOW},
+        )
+        return MAX_CONTEXT_WINDOW
+    value = _positive_int(raw, MAX_CONTEXT_WINDOW)
+    if value is None:
+        logger.info("Model manifest has no valid context_window; the next source is consulted", extra={"model_dir": str(model_dir)})
+    return value
+
+
+def read_gguf_context_window(model_dir: Union[str, Path]) -> Optional[int]:
+    """Read ``*.context_length`` from the first readable GGUF container in a model directory.
+
+    Args:
+        model_dir: Model directory that may hold a GGUF file.
+
+    Returns:
+        Optional[int]: The container's declared context length, or None when no GGUF file is
+        present, the container is unreadable, or no valid ``context_length`` key exists.
+    """
+    directory = Path(model_dir)
+    try:
+        candidates = sorted(directory.glob("*.gguf"))
+    except OSError:
+        return None
+    for gguf_path in candidates:
+        if not gguf_path.is_file():
+            continue
+        try:
+            metadata = GGUFParser(gguf_path).metadata
+        except Exception as exc:  # noqa: BLE001 - untrusted container
+            logger.warning(
+                "GGUF context length unavailable",
+                extra={"gguf_file": gguf_path.name, "reason": type(exc).__name__},
+            )
+            continue
+        for key in sorted(str(name) for name in metadata):
+            if not key.endswith(".context_length"):
+                continue
+            raw = metadata.get(key)
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw > MAX_CONTEXT_WINDOW:
+                logger.warning(
+                    "GGUF context length above the cap; clamped",
+                    extra={"gguf_file": gguf_path.name, "model_value": raw, "context_window": MAX_CONTEXT_WINDOW},
+                )
+                return MAX_CONTEXT_WINDOW
+            value = _positive_int(raw, MAX_CONTEXT_WINDOW)
+            if value is not None:
+                return value
+    return None
+
+
+def resolve_context_window(model_dir: Union[str, Path], env: Optional[Mapping[str, str]] = None) -> int:
+    """Resolve the context window from the environment, the model metadata, then the default.
+
+    Sources, in order: ``ARC_CONTEXT_WINDOW``, ``max_position_embeddings`` in ``config.json``,
+    ``context_window`` in ``arc_model_manifest.json``, ``*.context_length`` in a GGUF container, and
+    finally DEFAULT_CONTEXT_WINDOW. A model value above MAX_CONTEXT_WINDOW is clamped to it with a
+    WARNING. Each outcome is logged with its source.
+
+    Args:
+        model_dir: Model directory that may hold config.json, a manifest or a GGUF file.
         env: Environment mapping; None reads os.environ.
 
     Returns:
@@ -174,12 +270,25 @@ def resolve_context_window(model_dir: Union[str, Path], env: Optional[Mapping[st
             logger.info("Context window from model config", extra={"context_window": value, "source": "max_position_embeddings"})
             return value
         logger.info(
-            "Model config has no valid max_position_embeddings (a positive integer is required); using the default",
+            "Model config has no valid max_position_embeddings (a positive integer is required); the manifest and GGUF metadata are consulted",
             extra={"context_window": DEFAULT_CONTEXT_WINDOW},
         )
-        return DEFAULT_CONTEXT_WINDOW
+    manifest_value = read_manifest_context_window(model_dir)
+    if manifest_value is not None:
+        logger.info(
+            "Context window from model manifest",
+            extra={"context_window": manifest_value, "source": MANIFEST_FILENAME},
+        )
+        return manifest_value
+    gguf_value = read_gguf_context_window(model_dir)
+    if gguf_value is not None:
+        logger.info(
+            "Context window from GGUF metadata",
+            extra={"context_window": gguf_value, "source": "context_length"},
+        )
+        return gguf_value
     logger.info(
-        "Using the default context window because no usable model config.json was read",
+        "Using the default context window because no usable model metadata was read",
         extra={"context_window": DEFAULT_CONTEXT_WINDOW},
     )
     return DEFAULT_CONTEXT_WINDOW

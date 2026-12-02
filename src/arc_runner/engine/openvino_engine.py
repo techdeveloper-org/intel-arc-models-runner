@@ -42,6 +42,7 @@ from arc_runner.engine.context_budget import ContextBudgetMixin
 from arc_runner.engine.kv_cache import KVCacheManager
 from arc_runner.engine.lora_manager import LoRAManager
 from arc_runner.engine.models import EngineTelemetry, GenerationConfig, TokenChunk, validate_generation_config
+from arc_runner.engine.model_config import resolve_context_window
 from arc_runner.engine.telemetry import telemetry_from_perf_metrics, telemetry_from_stream, telemetry_unavailable
 from arc_runner.utils.dll_loader import initialize_windows_dll_environment
 
@@ -105,6 +106,7 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         self._device: str = ""
         self._telemetry: EngineTelemetry = EngineTelemetry()
         self._kv_cache_precision: str = ""
+        self._context_window: int = 0
 
     @property
     def is_loaded(self) -> bool:
@@ -193,6 +195,31 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
 
         return str(resolved_path)
 
+    def _tokenizer_directory(self, pipeline_target: str, model_dir: Path) -> Optional[Path]:
+        """Return a directory holding uncapped tokenizer artifacts for a GGUF target.
+
+        Args:
+            pipeline_target: Path that ``LLMPipeline`` will load.
+            model_dir: Model directory that may already ship tokenizer artifacts.
+
+        Returns:
+            Optional[Path]: Artifact directory, or None for non-GGUF targets or when synthesis is
+            unavailable (the embedded tokenizer then stays in use).
+        """
+        target = Path(pipeline_target)
+        if target.suffix.lower() != ".gguf":
+            return None
+        try:
+            from arc_runner.quant.tokenizer_artifacts import ensure_tokenizer_artifacts
+
+            return ensure_tokenizer_artifacts(model_dir, target, self._context_window)
+        except Exception as exc:  # noqa: BLE001 - optional conversion stack
+            logger.warning(
+                "Tokenizer artifacts unavailable; embedded tokenizer stays in use",
+                extra={"reason": str(exc), "context_window": self._context_window},
+            )
+            return None
+
     def load_model(
         self,
         model_path: Union[str, Path],
@@ -223,6 +250,8 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
 
         pipeline_target = self._resolve_pipeline_target(resolved_path, normalized_device)
         device_props = self._build_ov_properties(normalized_device, dict(kwargs))
+        model_dir = resolved_path if resolved_path.is_dir() else resolved_path.parent
+        self._context_window = resolve_context_window(model_dir)
 
         cache_dir = device_props.get("CACHE_DIR")
         if cache_dir:
@@ -230,7 +259,21 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         warmup_on = self._warmup_on_load_enabled()
         try:
             import openvino_genai as ov_genai
-            self._pipeline = ov_genai.LLMPipeline(pipeline_target, normalized_device, **device_props)
+            tokenizer_dir = self._tokenizer_directory(pipeline_target, model_dir)
+            tokenizer = None
+            if tokenizer_dir is not None:
+                try:
+                    tokenizer = ov_genai.Tokenizer(str(tokenizer_dir))
+                except Exception as exc:  # noqa: BLE001 - artifacts are derived, not required
+                    logger.warning(
+                        "Synthesized tokenizer was rejected; embedded tokenizer stays in use",
+                        extra={"reason": str(exc), "tokenizer_dir": str(tokenizer_dir)},
+                    )
+                    tokenizer = None
+            if tokenizer is not None:
+                self._pipeline = ov_genai.LLMPipeline(pipeline_target, tokenizer, normalized_device, **device_props)
+            else:
+                self._pipeline = ov_genai.LLMPipeline(pipeline_target, normalized_device, **device_props)
             self._is_loaded = True
             self._model_path = str(resolved_path)
             self._device = normalized_device
@@ -392,6 +435,20 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         """
         return self._pipeline.generate([prompt], ov_config) if ov_config else self._pipeline.generate([prompt])
 
+    def _tokenizer_eos_token_id(self) -> Optional[int]:
+        """Return the loaded tokenizer's EOS id when it is a real, non-negative integer.
+
+        Returns:
+            Optional[int]: EOS token id, or None when the tokenizer cannot report one.
+        """
+        try:
+            value = self._pipeline.get_tokenizer().get_eos_token_id()
+        except Exception:  # noqa: BLE001 - tokenizer capability varies by binding
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None
+        return value
+
     def _build_ov_generation_config(self, config: GenerationConfig) -> Any:
         """Convert engine GenerationConfig into an openvino_genai.GenerationConfig instance.
 
@@ -408,6 +465,8 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         import openvino_genai as ov_genai
         try:
             ov_config = ov_genai.GenerationConfig()
+            ov_config.apply_chat_template = bool(config.apply_chat_template)
+            ov_config.do_sample = config.temperature > 0.0
             ov_config.max_new_tokens = config.max_new_tokens
             ov_config.temperature = config.temperature
             ov_config.top_p = config.top_p
@@ -417,6 +476,12 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
                 ov_config.stop_strings = set(config.stop_strings)
             if config.stop_token_ids:
                 ov_config.stop_token_ids = set(config.stop_token_ids)
+            else:
+                eos_token_id = self._tokenizer_eos_token_id()
+                if eos_token_id is not None:
+                    ov_config.eos_token_id = eos_token_id
+            if self._context_window > 0:
+                ov_config.max_length = int(self._context_window)
             if config.adapters:
                 ov_adapter_cfg = self.lora_manager.build_adapter_config(config.adapters)
                 if ov_adapter_cfg is not None:
@@ -526,35 +591,49 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         start_time = time.monotonic()
         first_token_time: Optional[float] = None
         generated_count = 0
-        emitted: List[str] = []
-        _cross_chunk_buf: List[str] = []
+        pending: List[str] = []
+        hold_back = max(max_stop_len - 1, 0)
+        stop_hit = [False]
+
+        def emit(text: str) -> None:
+            nonlocal generated_count
+            if not text:
+                return
+            generated_count += 1
+            chunk_queue.put(TokenChunk(text=text, is_finished=False, completion_tokens=generated_count))
 
         def streamer_callback(chunk_text: str) -> bool:
-            nonlocal first_token_time, generated_count
+            nonlocal first_token_time
             if cancel_event.is_set():
                 return True
 
             if first_token_time is None:
                 first_token_time = time.monotonic()
 
-            _cross_chunk_buf.append(chunk_text)
-            window = "".join(_cross_chunk_buf[-(max_stop_len + 1):]) if max_stop_len else chunk_text
+            pending.append(chunk_text)
+            joined = "".join(pending)
+            if not stop_sequences:
+                pending.clear()
+                emit(chunk_text)
+                return False
 
+            hit_index: Optional[int] = None
             for stop_str in stop_sequences:
-                if stop_str in window:
-                    prefix = window.split(stop_str)[0]
-                    already_emitted = "".join(_cross_chunk_buf[:-1])
-                    to_emit = prefix[len(already_emitted):]
-                    cancel_event.set()
-                    if to_emit:
-                        emitted.append(to_emit)
-                        generated_count += 1
-                        chunk_queue.put(TokenChunk(text=to_emit, is_finished=False, completion_tokens=generated_count))
-                    return True
+                index = joined.find(stop_str)
+                if index != -1 and (hit_index is None or index < hit_index):
+                    hit_index = index
+            if hit_index is not None:
+                prefix = joined[:hit_index]
+                pending.clear()
+                stop_hit[0] = True
+                cancel_event.set()
+                emit(prefix)
+                return True
 
-            emitted.append(chunk_text)
-            generated_count += 1
-            chunk_queue.put(TokenChunk(text=chunk_text, is_finished=False, completion_tokens=generated_count))
+            if len(joined) > hold_back:
+                safe = joined[: len(joined) - hold_back] if hold_back else joined
+                pending[:] = [joined[len(joined) - hold_back:]] if hold_back else []
+                emit(safe)
             return False
 
         ov_config = self._build_ov_generation_config(cfg)
@@ -595,6 +674,13 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
 
         finally:
             cancel_event.set()
+
+        if pending and not stop_hit[0]:
+            tail = "".join(pending)
+            pending.clear()
+            if tail:
+                generated_count += 1
+                yield TokenChunk(text=tail, is_finished=False, completion_tokens=generated_count)
 
         if worker_error:
             exc = worker_error[0]

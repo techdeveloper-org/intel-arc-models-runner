@@ -6,13 +6,15 @@
 
 ## The context window
 
-The engines enforce a context window as a software budget: a request fails when `prompt tokens + max_tokens` exceeds it. The window is no longer fixed. It is resolved once per loaded model, in this order:
+The engines enforce a context window as a software budget: a request fails when `prompt tokens + max_tokens` exceeds it. The window is not fixed; each model supplies its own. It is resolved once per loaded model, in this order:
 
 1. `ARC_CONTEXT_WINDOW`, a positive integer written with ASCII digits only (no sign, spaces, separators or exponent), at most 2097152 (2**21). Anything else, including `0`, `-1`, `8 `, `1e3`, non-ASCII digits and values above the cap, stops the server at start with a `ConfigurationError` before any model is loaded. At most 7 digits are allowed, leading zeros included (`08` is accepted, `00000008` is rejected). Empty means unset. `arc-runner serve` reports an invalid value as one line on stderr naming the variable and the range (the value is not echoed) and exits with code 2.
 2. `max_position_embeddings` in `<model_dir>/config.json`. The file is treated as untrusted: size cap 1 MiB, must be a JSON object, the value must be a real positive integer (booleans, floats and strings are rejected). A value above 2097152 is clamped to it with a WARNING in the log. Rope scaling keys are ignored: only the number the config states is used.
-3. 4096 (the old default), with an INFO log line that says why (no `config.json`, unreadable, or no valid key).
+3. `context_window` in `<model_dir>/arc_model_manifest.json`, the manifest written by `arc-runner pull` and `arc-runner convert`. It is validated the same way as `config.json`.
+4. GGUF metadata inside `model.gguf` (`<architecture>.context_length`, e.g. `qwen2.context_length`) when the directory runs the `openvino-gguf` runtime. The container is the only place a GGUF-only model states its real window.
+5. 4096 (the old default), with an INFO log line that says why (no source had a valid value).
 
-A pulled `llama-3.2-3b` may therefore get a very large window by default (the registry lists 131072 for it; UNVERIFIED: its `config.json` was not inspected on a real download). Set `ARC_CONTEXT_WINDOW` explicitly if memory is tight.
+A pulled `qwen-2.5-3b` therefore reports 32768: its `config.json` and its GGUF metadata both state 32768 (measured). A pulled `llama-3.2-3b` is listed in the registry at 131072 (UNVERIFIED: its downloaded `config.json` was not inspected). The same resolved number is used when the tokenizer is rebuilt from a GGUF container, so the rebuilt tokenizer does not impose a smaller cap. Set `ARC_CONTEXT_WINDOW` explicitly if memory is tight.
 
 The window used is written to the server log at INFO when the model loads. For a speculative pair (draft model) the target model's config decides; the draft's is not consulted.
 
@@ -76,6 +78,16 @@ Or run against a project folder when `arc-runner serve` is already running:
 ```
 
 Pass `-DryRun` (PowerShell) or `--dry-run` (Bash) to inspect the resolved configuration before launching `claude`.
+
+The launcher also trims what a small local model has to read, because every MCP tool definition and unused built-in tool costs prompt tokens that this model cannot spare:
+
+- `--strict-mcp-config` is always passed, so MCP servers from your global or project config are **not** loaded. Opt in explicitly with `-McpConfig <path>` (PowerShell) or `--mcp-config <path>` (Bash).
+- `--tools` restricts the built-in tools to `Read,Edit,Write,Bash,Glob,Grep` by default. Change it with `-Tools` / `--tools` (for example `-Tools "Read,Edit,Write,Bash"`).
+- `--effort low` keeps the session at the lowest effort level by default. Change it with `-Effort` / `--effort` (`low`, `medium`, `high`, `xhigh`, `max`).
+
+```powershell
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -Tools "Read,Edit,Bash" -Effort low
+```
 
 ### Manual environment setup (per shell session)
 

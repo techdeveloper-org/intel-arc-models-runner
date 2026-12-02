@@ -44,6 +44,10 @@ class GenerationConfig(BaseModel):
     repetition_penalty: float = Field(default=DEFAULT_REPETITION_PENALTY, ge=1.0, le=2.0, description="Logit penalty for repeated tokens")
     stop_strings: List[str] = Field(default_factory=list, description="Sequences that immediately halt generation")
     stop_token_ids: List[int] = Field(default_factory=list, description="Token IDs that halt generation")
+    apply_chat_template: bool = Field(
+        default=False,
+        description="Whether the pipeline applies the model chat template; False for prompts the caller already rendered",
+    )
 
     @field_validator("stop_strings")
     @classmethod

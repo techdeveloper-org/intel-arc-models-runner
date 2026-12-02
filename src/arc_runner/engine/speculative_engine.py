@@ -427,6 +427,20 @@ class HybridSpeculativeEngine(ContextBudgetMixin, BaseEngine):
                 normalized_target_device,
             ) from exc
 
+    def _tokenizer_eos_token_id(self) -> Optional[int]:
+        """Return the loaded tokenizer's EOS id when it is a real, non-negative integer.
+
+        Returns:
+            Optional[int]: EOS token id, or None when the tokenizer cannot report one.
+        """
+        try:
+            value = self._pipeline.get_tokenizer().get_eos_token_id()
+        except Exception:  # noqa: BLE001 - tokenizer capability varies by binding
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            return None
+        return value
+
     def _build_ov_generation_config(self, config: GenerationConfig) -> Any:
         """Translate engine GenerationConfig into an openvino_genai.GenerationConfig.
 
@@ -444,6 +458,8 @@ class HybridSpeculativeEngine(ContextBudgetMixin, BaseEngine):
 
         try:
             ov_cfg = ov_genai.GenerationConfig()
+            ov_cfg.apply_chat_template = bool(config.apply_chat_template)
+            ov_cfg.do_sample = config.temperature > 0.0
             ov_cfg.max_new_tokens = config.max_new_tokens
             ov_cfg.temperature = config.temperature
             ov_cfg.top_p = config.top_p
@@ -465,6 +481,10 @@ class HybridSpeculativeEngine(ContextBudgetMixin, BaseEngine):
                 ov_cfg.stop_strings = set(config.stop_strings)
             if config.stop_token_ids:
                 ov_cfg.stop_token_ids = set(config.stop_token_ids)
+            else:
+                eos_token_id = self._tokenizer_eos_token_id()
+                if eos_token_id is not None:
+                    ov_cfg.eos_token_id = eos_token_id
             return ov_cfg
         except (TypeError, ValueError, RuntimeError, AttributeError) as exc:
             logger.warning(
@@ -570,15 +590,16 @@ class HybridSpeculativeEngine(ContextBudgetMixin, BaseEngine):
         ov_config = self._build_ov_generation_config(cfg)
         prompt_tokens = self._check_request_fits_context(prompt, cfg.max_new_tokens)
 
-        total_tokens = prompt_tokens + cfg.max_new_tokens
-        if self._draft_device == "NPU" and total_tokens > getattr(self, "_max_npu_context_len", 128):
-            logger.info(
-                "Estimated sequence length %d exceeds NPU static CMX bound (%d); dynamically bypassing NPU draft to avoid overflow.",
-                total_tokens,
-                getattr(self, "_max_npu_context_len", 128),
-            )
-            if ov_config:
-                ov_config.num_assistant_tokens = 0
+        if prompt_tokens is not None:
+            total_tokens = prompt_tokens + cfg.max_new_tokens
+            if self._draft_device == "NPU" and total_tokens > getattr(self, "_max_npu_context_len", 128):
+                logger.info(
+                    "Estimated sequence length %d exceeds NPU static CMX bound (%d); dynamically bypassing NPU draft to avoid overflow.",
+                    total_tokens,
+                    getattr(self, "_max_npu_context_len", 128),
+                )
+                if ov_config:
+                    ov_config.num_assistant_tokens = 0
 
         start_time = time.monotonic()
         raw_result = (

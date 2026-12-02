@@ -9,6 +9,7 @@ import pytest
 
 from arc_runner.core.constants import DEFAULT_CONTEXT_WINDOW
 from arc_runner.core.exceptions import ConfigurationError, ContextWindowExceededError
+from arc_runner.engine import model_config as model_config_module
 from arc_runner.engine.kv_cache import KVCacheManager
 from arc_runner.engine.model_config import (
     CONTEXT_WINDOW_ENV,
@@ -446,3 +447,84 @@ def test_anthropic_route_exact_fit_succeeds_and_one_over_fails(tmp_path: Path) -
     assert _route_client(tmp_path / "a", 10000, 9000).post("/v1/messages", json=body(max_tokens=1000)).status_code == 200
     response = _route_client(tmp_path / "b", 10000, 9001).post("/v1/messages", json=body(max_tokens=1000))
     assert response.status_code == 400 and response.json()["error"]["message"].startswith("prompt is too long")
+
+# ----- per-model context from manifest and GGUF -----
+
+
+class _FixedGGUFParser:
+    """GGUFParser stand-in returning fixed metadata."""
+
+    metadata: Dict[str, Any] = {"qwen2.context_length": 32768}
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+
+def _write_manifest(directory: Path, payload: Any) -> None:
+    """Write arc_model_manifest.json with the given payload."""
+    (directory / "arc_model_manifest.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_resolve_context_window_when_config_missing_then_reads_manifest_context_window(tmp_path: Path) -> None:
+    """A packaged GGUF model records its window in the manifest; that value is used."""
+    directory = _model_dir(tmp_path)
+    _write_manifest(directory, {"runtime": "openvino-gguf", "context_window": 32768})
+    assert resolve_context_window(directory, env={}) == 32768
+
+
+def test_resolve_context_window_when_config_and_manifest_missing_then_reads_gguf_context_length(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GGUF metadata is the last per-model source before the default."""
+    directory = _model_dir(tmp_path)
+    (directory / "model.gguf").write_bytes(b"GGUF")
+    monkeypatch.setattr(model_config_module, "GGUFParser", _FixedGGUFParser)
+    assert resolve_context_window(directory, env={}) == 32768
+
+
+def test_resolve_context_window_when_config_present_then_config_beats_manifest_and_gguf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """config.json stays the strongest per-model source."""
+    directory = _model_dir(tmp_path, {"max_position_embeddings": 16384})
+    _write_manifest(directory, {"context_window": 8192})
+    (directory / "model.gguf").write_bytes(b"GGUF")
+    monkeypatch.setattr(model_config_module, "GGUFParser", _FixedGGUFParser)
+    assert resolve_context_window(directory, env={}) == 16384
+
+
+def test_resolve_context_window_when_manifest_present_then_manifest_beats_gguf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The packaged manifest is authoritative over the raw container metadata."""
+    directory = _model_dir(tmp_path)
+    _write_manifest(directory, {"context_window": 20480})
+    (directory / "model.gguf").write_bytes(b"GGUF")
+    monkeypatch.setattr(model_config_module, "GGUFParser", _FixedGGUFParser)
+    assert resolve_context_window(directory, env={}) == 20480
+
+
+def test_resolve_context_window_when_manifest_is_malformed_then_falls_back_to_gguf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A malformed manifest is ignored, not fatal."""
+    directory = _model_dir(tmp_path)
+    (directory / "arc_model_manifest.json").write_text("{not json", encoding="utf-8")
+    (directory / "model.gguf").write_bytes(b"GGUF")
+    monkeypatch.setattr(model_config_module, "GGUFParser", _FixedGGUFParser)
+    assert resolve_context_window(directory, env={}) == 32768
+
+
+def test_resolve_context_window_when_gguf_parser_fails_then_falls_back_to_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An unreadable GGUF never invents a window."""
+    directory = _model_dir(tmp_path)
+    (directory / "model.gguf").write_bytes(b"GGUF")
+
+    def _boom(path: Path) -> Any:
+        raise ValueError("bad container")
+
+    monkeypatch.setattr(model_config_module, "GGUFParser", _boom)
+    with caplog.at_level(logging.INFO):
+        assert resolve_context_window(directory, env={}) == DEFAULT_CONTEXT_WINDOW

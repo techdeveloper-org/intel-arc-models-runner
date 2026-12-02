@@ -158,6 +158,7 @@ def _generation_config(request: OpenAIChatCompletionRequest) -> GenerationConfig
         repetition_penalty=rep_penalty,
         stop_strings=stops,
         stream=bool(request.stream),
+        apply_chat_template=False,
     )
 
 

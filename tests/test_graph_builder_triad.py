@@ -62,8 +62,8 @@ class TestGraphBuilderPositive:
         assert artifacts.xml_path.exists()
         assert artifacts.generation_config_json.exists()
         assert artifacts.config_json.exists()
-        assert artifacts.tokenizer_xml.exists()
-        assert artifacts.detokenizer_xml.exists()
+        assert artifacts.tokenizer_xml is None
+        assert artifacts.detokenizer_xml is None
 
         xml_text = artifacts.xml_path.read_text(encoding="utf-8")
         assert '<net name="openvino_model" version="11">' in xml_text
@@ -120,16 +120,28 @@ class TestGraphBuilderPositive:
         assert gen_config["top_p"] == 0.9
         assert gen_config["repetition_penalty"] == 1.1
 
-    def test_synthesize_when_vocab_present_then_emits_tokenizer_and_detokenizer_xml(self, tmp_path: Path) -> None:
-        """Verify tokenizer and detokenizer OpenVINO IR files are created."""
+    def test_synthesize_without_gguf_does_not_invent_tokenizer_artifacts(self, tmp_path: Path) -> None:
+        """A synthetic graph has no vocabulary, so no fake tokenizer IR is written."""
         summary = _create_qwen_summary()
         synthesizer = OpenVINOGraphSynthesizer(summary, tmp_path)
         artifacts = synthesizer.synthesize([], "tok_test")
 
-        assert artifacts.tokenizer_xml.is_file()
-        assert artifacts.detokenizer_xml.is_file()
-        assert "openvino_tokenizer" in artifacts.tokenizer_xml.read_text(encoding="utf-8")
-        assert "openvino_detokenizer" in artifacts.detokenizer_xml.read_text(encoding="utf-8")
+        assert artifacts.tokenizer_xml is None
+        assert artifacts.detokenizer_xml is None
+        assert not (tmp_path / "openvino_tokenizer.xml").exists()
+        assert not (tmp_path / "openvino_detokenizer.xml").exists()
+
+    def test_synthesize_with_gguf_returns_real_tokenizer_paths(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A present GGUF container triggers the real conversion and its paths are returned."""
+        (tmp_path / "model.gguf").write_bytes(b"GGUF")
+        from arc_runner.quant import tokenizer_artifacts as ta
+
+        monkeypatch.setattr(ta, "build_tokenizer_from_gguf", lambda *args, **kwargs: tmp_path / "tokenizer_config.json")
+        synthesizer = OpenVINOGraphSynthesizer(_create_qwen_summary(), tmp_path)
+        artifacts = synthesizer.synthesize([], "tok_test")
+
+        assert artifacts.tokenizer_xml == tmp_path / "openvino_tokenizer.xml"
+        assert artifacts.detokenizer_xml == tmp_path / "openvino_detokenizer.xml"
 
     def test_synthesize_when_llama_architecture_then_constructs_llama_family_graph(self, tmp_path: Path) -> None:
         """Verify LLaMA architecture builds with rope_theta = 10,000."""
@@ -291,11 +303,11 @@ class TestGraphBuilderEdgeCase:
         xml_text = artifacts.xml_path.read_text(encoding="utf-8")
         assert 'eps="1e-07"' in xml_text or 'eps="0.0000001"' in xml_text or 'eps="1e-7"' in xml_text
 
-    def test_synthesize_when_partial_vocab_table_then_applies_fallback_tokenizer_logic(self, tmp_path: Path) -> None:
-        """Verify tokenizer XML is produced even without explicit tokenizer metadata."""
+    def test_synthesize_when_partial_vocab_table_then_does_not_invent_tokenizer_xml(self, tmp_path: Path) -> None:
+        """Even with partial metadata, no tokenizer IR is fabricated without a GGUF container."""
         summary = _create_qwen_summary(num_layers=1)
         synthesizer = OpenVINOGraphSynthesizer(summary, tmp_path, metadata={})
         artifacts = synthesizer.synthesize([], "fallback_tok")
 
-        assert artifacts.tokenizer_xml.exists()
-        assert artifacts.detokenizer_xml.exists()
+        assert artifacts.tokenizer_xml is None
+        assert artifacts.detokenizer_xml is None

@@ -200,7 +200,7 @@ def _build_generation_config(
     if lora_specs:
         cfg_args["adapters"] = lora_specs
 
-    return GenerationConfig(**cfg_args)
+    return GenerationConfig(apply_chat_template=False, **cfg_args)
 
 
 def _format_chat_prompt(messages: List[Any], model_id: str) -> str:

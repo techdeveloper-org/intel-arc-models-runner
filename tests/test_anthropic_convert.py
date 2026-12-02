@@ -390,3 +390,61 @@ def test_stream_segmenter_disabled_passes_everything_through() -> None:
     """Without tools the tag is ordinary text and nothing is held back."""
     seg = StreamSegmenter(enabled=False)
     assert seg.feed("<tool_call>") == "<tool_call>" and seg.finish() == ("", "")
+
+
+# ----- trailing system folding and think stripping -----
+
+
+def test_build_prompt_trailing_system_turn_is_folded_into_leading_system() -> None:
+    """A trailing system turn must not bury the last user message under an environment block."""
+    parsed = parse_messages_request(_payload(
+        system="S",
+        messages=[
+            {"role": "user", "content": "hi"},
+            {"role": "system", "content": "ENVIRONMENT BLOCK"},
+        ],
+    ))
+    prompt = build_prompt(object(), parsed)
+    assert prompt.index("ENVIRONMENT BLOCK") < prompt.index("hi")
+    assert prompt.count("<|im_start|>system") == 1
+    assert prompt.endswith("<|im_start|>assistant\n")
+
+
+def test_build_prompt_mid_conversation_system_turn_stays_in_place() -> None:
+    """Only trailing system turns move; a system turn between user turns keeps its position."""
+    parsed = parse_messages_request(_payload(
+        messages=[
+            {"role": "user", "content": "a"},
+            {"role": "system", "content": "mid"},
+            {"role": "user", "content": "b"},
+        ],
+    ))
+    prompt = build_prompt(object(), parsed)
+    assert prompt.index("a") < prompt.index("mid") < prompt.index("b")
+
+
+def test_build_prompt_trailing_system_without_leading_system_creates_one() -> None:
+    """When no system prompt exists, folded trailing content still renders as the leading system turn."""
+    parsed = parse_messages_request(_payload(
+        messages=[
+            {"role": "user", "content": "hi"},
+            {"role": "system", "content": "TAIL"},
+        ],
+    ))
+    prompt = build_prompt(object(), parsed)
+    assert prompt.startswith("<|im_start|>system\nTAIL<|im_end|>")
+    assert prompt.index("TAIL") < prompt.index("hi")
+
+
+def test_parse_tool_calls_strips_think_block_before_tool_call() -> None:
+    """A Qwen3 think block before a valid call is not emitted as text."""
+    lt, gt = chr(60), chr(62)
+    think = lt + "think" + gt
+    close = lt + "/think" + gt
+    call = lt + 'tool_call>' + '{"name": "get_weather", "arguments": {"city": "Pune"}}' + lt + '/tool_call' + gt
+    text = think + "reasoning" + close + "\n" + call
+    segments = parse_tool_calls(text, NAMES)
+    assert segments is not None
+    assert [s.kind for s in segments] == ["tool_use"]
+    assert segments[0].name == "get_weather"
+

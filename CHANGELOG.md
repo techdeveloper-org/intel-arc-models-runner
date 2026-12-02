@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+- feat(engine): `arc_model_manifest.json` (`context_window`) and GGUF `*.context_length` are now context-window sources, so each model states its own window instead of inheriting a fixed 8192 or 4096. Order: `ARC_CONTEXT_WINDOW`, `config.json`, manifest, GGUF metadata, 4096 (#73).
+- feat(quant): `tokenizer_artifacts` rebuilds a GGUF tokenizer as uncapped OpenVINO IR from the container's vocabulary and merges, and records the model's own window as `model_max_length` (#73).
+- feat(scripts): the Claude Code launchers pass `--strict-mcp-config`, `--tools Read,Edit,Write,Bash,Glob,Grep` and `--effort low` by default, and accept `-McpConfig` / `--mcp-config` to opt back into MCP servers (#73).
+
+### Changed
+- fix(engine): a GGUF model now loads through a tokenizer rebuilt from its own vocabulary instead of the embedded one, whose 8192-token cap was invisible to `encode(max_length=..., truncation=False)`. A rejected derived tokenizer falls back to the embedded one with a WARNING (#73).
+- fix(engine): pre-rendered prompts set `apply_chat_template=False`, so ChatML is no longer wrapped a second time; sampling is enabled when `temperature > 0`, the tokenizer EOS is inherited when the request leaves it unset, and `max_length` comes from the resolved window (#73).
+- fix(engine): `generate_stream` holds back a stop-sequence-length tail, so a stop split across chunks is matched and the held tail is flushed at the end instead of being dropped (#73).
+- fix(hub): `pull` tries the native OpenVINO IR `fallback_repo_id` before the GGUF `ollama_tag`, in both the stream and sync paths, and reports every failed fallback (#73).
+- fix(quant): `OpenVINOGraphSynthesizer` no longer fabricates tokenizer XML; it emits real artifacts only when a GGUF container is present, and `package_gguf_for_openvino` stops deleting existing ones (#73).
+- fix(server): Qwen3 `think` blocks are stripped before tool-call parsing, and trailing `role: "system"` turns are folded into the leading system prompt instead of being rendered after the user's message (#73).
+- fix(engine): prompt token counting detects a tokenizer that silently truncates and recounts the prompt in chunks with a WARNING, so an oversized prompt is rejected rather than measured as 8192 tokens (#73).
+
+### Not done
+- The rebuilt tokenizer was verified on one model only (`qwen-2.5-3b`); other GGUF families with a non-GPT-2 vocabulary keep the embedded tokenizer and the chunked recount.
+
+
 ## [0.2.7] - 2026-11-07
 
 ### Added

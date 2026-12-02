@@ -266,9 +266,29 @@ class HubManager:
                 return
             except ArcRunnerError as hf_err:
                 self._cleanup_empty_dir(target_dir)
+                attempts: List[str] = []
+                if info.fallback_repo_id:
+                    logger.warning(
+                        "Hugging Face pull failed; falling back to the native OpenVINO IR repository",
+                        extra={"repo_id": repo_id, "fallback_repo_id": info.fallback_repo_id, "reason": hf_err.message},
+                    )
+                    try:
+                        yield from self._downloader.download_stream(
+                            repo_id=info.fallback_repo_id,
+                            destination_dir=target_dir,
+                            expected_size=info.size_bytes,
+                        )
+                        return
+                    except Exception as ir_err:
+                        attempts.append(f"native IR fallback failed for '{info.fallback_repo_id}': {ir_err}")
+                        logger.warning(
+                            "Native IR fallback failed",
+                            extra={"fallback_repo_id": info.fallback_repo_id, "reason": str(ir_err)},
+                        )
+                        self._cleanup_empty_dir(target_dir)
                 if info.ollama_tag:
                     logger.warning(
-                        "Hugging Face pull failed; falling back to Ollama registry",
+                        "Hugging Face pull failed; falling back to the Ollama registry",
                         extra={"repo_id": repo_id, "ollama_tag": info.ollama_tag, "reason": hf_err.message},
                     )
                     try:
@@ -279,35 +299,18 @@ class HubManager:
                         )
                         return
                     except Exception as ollama_err:
+                        attempts.append(f"Ollama fallback failed for '{info.ollama_tag}': {ollama_err}")
                         logger.warning(
                             "Ollama fallback failed",
                             extra={"ollama_tag": info.ollama_tag, "reason": str(ollama_err)},
                         )
-                        if info.fallback_repo_id:
-                            yield from self._downloader.download_stream(
-                                repo_id=info.fallback_repo_id,
-                                destination_dir=target_dir,
-                                expected_size=info.size_bytes,
-                            )
-                            return
-                        raise ArcRunnerError(
-                            f"{hf_err.message}; Ollama fallback '{info.ollama_tag}' also failed: {ollama_err}",
-                            "DOWNLOAD_FAILED",
-                            502,
-                        ) from ollama_err
-
-                if info.fallback_repo_id:
-                    logger.warning(
-                        "Hugging Face pull failed; falling back to secondary repository",
-                        extra={"repo_id": repo_id, "fallback_repo_id": info.fallback_repo_id},
+                        self._cleanup_empty_dir(target_dir)
+                if attempts:
+                    raise ArcRunnerError(
+                        f"{hf_err.message}; {'; '.join(attempts)}",
+                        "DOWNLOAD_FAILED",
+                        502,
                     )
-                    yield from self._downloader.download_stream(
-                        repo_id=info.fallback_repo_id,
-                        destination_dir=target_dir,
-                        expected_size=info.size_bytes,
-                    )
-                    return
-
                 raise
 
         return _iterate()
@@ -342,31 +345,45 @@ class HubManager:
             )
         except ArcRunnerError as hf_err:
             self._cleanup_empty_dir(target_dir)
+            attempts: List[str] = []
+            if info.fallback_repo_id:
+                logger.warning(
+                    "Hugging Face sync pull failed; falling back to the native OpenVINO IR repository",
+                    extra={"repo_id": repo_id, "fallback_repo_id": info.fallback_repo_id, "reason": hf_err.message},
+                )
+                try:
+                    return self._downloader.download_sync(
+                        repo_id=info.fallback_repo_id,
+                        destination_dir=target_dir,
+                    )
+                except Exception as ir_err:
+                    attempts.append(f"native IR fallback failed for '{info.fallback_repo_id}': {ir_err}")
+                    logger.warning(
+                        "Native IR fallback failed",
+                        extra={"fallback_repo_id": info.fallback_repo_id, "reason": str(ir_err)},
+                    )
+                    self._cleanup_empty_dir(target_dir)
             if info.ollama_tag:
                 from arc_runner.hub.ollama_importer import OllamaImporter
 
                 logger.warning(
-                    "Hugging Face sync pull failed; falling back to Ollama registry",
+                    "Hugging Face sync pull failed; falling back to the Ollama registry",
                     extra={"repo_id": repo_id, "ollama_tag": info.ollama_tag, "reason": hf_err.message},
                 )
                 try:
                     return OllamaImporter().pull_and_transpile(info.ollama_tag, output_dir=target_dir)
                 except Exception as ollama_err:
+                    attempts.append(f"Ollama fallback failed for '{info.ollama_tag}': {ollama_err}")
+                    logger.warning(
+                        "Ollama fallback failed",
+                        extra={"ollama_tag": info.ollama_tag, "reason": str(ollama_err)},
+                    )
                     self._cleanup_empty_dir(target_dir)
-                    if info.fallback_repo_id:
-                        return self._downloader.download_sync(
-                            repo_id=info.fallback_repo_id,
-                            destination_dir=target_dir,
-                        )
-                    raise ArcRunnerError(
-                        f"{hf_err.message}; Ollama fallback '{info.ollama_tag}' also failed: {ollama_err}",
-                        "DOWNLOAD_FAILED",
-                        502,
-                    ) from ollama_err
-            if info.fallback_repo_id:
-                return self._downloader.download_sync(
-                    repo_id=info.fallback_repo_id,
-                    destination_dir=target_dir,
+            if attempts:
+                raise ArcRunnerError(
+                    f"{hf_err.message}; {'; '.join(attempts)}",
+                    "DOWNLOAD_FAILED",
+                    502,
                 )
             raise
 

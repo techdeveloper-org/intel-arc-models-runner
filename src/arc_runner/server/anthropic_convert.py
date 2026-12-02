@@ -21,6 +21,19 @@ from arc_runner.server.anthropic_schemas import ParsedRequest, ToolSpec, Turn
 TOOL_OPEN = "<tool_call>"
 TOOL_CLOSE = "</tool_call>"
 _CALL_PATTERN = re.compile(re.escape(TOOL_OPEN) + r"(.*?)" + re.escape(TOOL_CLOSE), re.DOTALL)
+_THINK_PATTERN = re.compile(r"<think(?:ing)?\b[^>]*>.*?</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
+
+
+def strip_think(text: str) -> str:
+    """Remove Qwen3 reasoning blocks from model output.
+
+    Args:
+        text: Complete or partial model output.
+
+    Returns:
+        str: Text with every ``<think...>...</think...>`` block removed.
+    """
+    return _THINK_PATTERN.sub("", text)
 
 
 def new_message_id() -> str:
@@ -83,16 +96,47 @@ def _render_turn_text(turn: Turn, names: Dict[str, str]) -> str:
     return "\n".join(parts)
 
 
+def fold_trailing_system(system: str, turns: List[Turn]) -> Tuple[str, List[Turn]]:
+    """Fold system turns that trail the last conversation turn into the leading system prompt.
+
+    Claude Code appends an environment block as a final ``role: "system"`` turn. Rendering it in
+    place puts it immediately before the assistant turn and buries the user's real message, so such
+    trailing system turns are merged into the leading system prompt. A system turn that sits between
+    conversation turns keeps its position.
+
+    Args:
+        system: Leading system prompt, empty for none.
+        turns: Conversation turns.
+
+    Returns:
+        Tuple[str, List[Turn]]: The merged system prompt and the turns without trailing system ones.
+    """
+    trailing: List[str] = []
+    end = len(turns)
+    while end > 0 and turns[end - 1].role == "system":
+        text = _render_turn_text(turns[end - 1], {})
+        if text:
+            trailing.append(text)
+        end -= 1
+    if not trailing:
+        return system, turns
+    merged = [system] if system else []
+    merged.extend(reversed(trailing))
+    return "\n\n".join(merged), turns[:end]
+
+
 def render_chatml(system: str, turns: List[Turn]) -> str:
     """Render a conversation in the ChatML layout used by /v1/chat/completions.
 
     Args:
         system: System prompt, empty for none.
-        turns: Conversation turns; a role of system is rendered in place.
+        turns: Conversation turns; a system turn between turns is rendered in place, while a
+            trailing system turn is folded into the leading system prompt.
 
     Returns:
         str: Prompt ending with an open assistant turn.
     """
+    system, turns = fold_trailing_system(system, turns)
     lines: List[str] = []
     if system:
         lines.append(f"<|im_start|>system\n{system}<|im_end|>")
@@ -145,6 +189,7 @@ def _chat_messages(system: str, turns: List[Turn]) -> List[Dict[str, str]]:
     """
     names: Dict[str, str] = {}
     messages: List[Dict[str, str]] = []
+    system, turns = fold_trailing_system(system, turns)
     if system:
         messages.append({"role": "system", "content": system})
     for turn in turns:
@@ -230,6 +275,7 @@ def parse_tool_calls(text: str, tool_names: Set[str]) -> Optional[List[Segment]]
     """
     if not tool_names or TOOL_OPEN not in text:
         return None
+    text = strip_think(text)
     matches = list(_CALL_PATTERN.finditer(text))
     if not matches or text.count(TOOL_OPEN) != len(matches):
         return None

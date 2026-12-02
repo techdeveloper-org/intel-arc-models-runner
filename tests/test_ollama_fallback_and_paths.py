@@ -255,3 +255,33 @@ class TestGGUFDequantAndValidGraphIR:
         assert 'type="RMSNorm"' not in xml_text
         assert 'type="Power"' in xml_text
         assert 'type="ReduceMean"' in xml_text
+
+
+def test_pull_stream_when_hf_fails_then_native_ir_fallback_before_gguf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The native OpenVINO IR repository is tried before the GGUF Ollama tag."""
+    hub = HubManager(base_models_dir=tmp_path / "models")
+    calls = []
+
+    def fail_hf(*args, **kwargs):
+        calls.append(("hf", kwargs.get("repo_id")))
+        Path(kwargs["destination_dir"]).mkdir(parents=True, exist_ok=True)
+        raise ArcRunnerError("404 Not Found", "DOWNLOAD_FAILED", 502)
+
+    def fail_ollama(*args, **kwargs):
+        calls.append(("ollama", args[0] if args else kwargs.get("tag")))
+        raise ArcRunnerError("ollama down", "DOWNLOAD_FAILED", 502)
+
+    monkeypatch.setattr(hub._downloader, "download_stream", fail_hf)
+    monkeypatch.setattr(hub, "_pull_ollama_fallback_stream", fail_ollama)
+
+    with pytest.raises(ArcRunnerError):
+        list(hub.pull("qwen-2.5-3b", stream=True))
+
+    hf_repos = [c[1] for c in calls if c[0] == "hf"]
+    assert hf_repos == [
+        "OpenVINO/Qwen2.5-3B-Instruct-int4-ov",
+        "EmbeddedLLM/Qwen2.5-3B-Instruct-int4-sym-ov",
+    ]
+    assert calls[-1][0] == "ollama"

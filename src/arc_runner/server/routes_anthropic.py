@@ -161,7 +161,12 @@ def _build_config(parsed: ParsedRequest, stream: bool) -> GenerationConfig:
     Raises:
         AnthropicRequestError: If the engine config rejects a value.
     """
-    values: Dict[str, Any] = {"max_new_tokens": parsed.max_tokens, "stop_strings": parsed.stop_sequences, "stream": stream}
+    values: Dict[str, Any] = {
+        "max_new_tokens": parsed.max_tokens,
+        "stop_strings": parsed.stop_sequences,
+        "stream": stream,
+        "apply_chat_template": False,
+    }
     for source, target in (("temperature", "temperature"), ("top_p", "top_p"), ("top_k", "top_k")):
         if getattr(parsed, source) is not None:
             values[target] = getattr(parsed, source)
