@@ -1,0 +1,75 @@
+name: Hardware report
+description: Report measured numbers from Intel silicon we do not own yet (Arc A-series, B-series, Lunar Lake, Arrow Lake).
+title: "hardware: "
+labels: ["hardware-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hardware reports are the most valuable contribution to this project: the benchmark matrix is
+        built from files other people ran on silicon we do not have. Numbers must come from a result
+        file written by the harness, not from memory or a re-typed console output. See
+        `docs/community_benchmarks.md` and `docs/benchmarks/METHOD.md`.
+  - type: input
+    id: cpu
+    attributes:
+      label: CPU
+      placeholder: Intel Core Ultra 7 258V
+    validations:
+      required: true
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver
+      placeholder: Arc B580 12GB, driver 32.0.101.6078
+    validations:
+      required: true
+  - type: input
+    id: npu
+    attributes:
+      label: NPU and driver (if present)
+      placeholder: AI Boost NPU 4000, driver 32.0.100.3104
+    validations:
+      required: false
+  - type: input
+    id: memory
+    attributes:
+      label: Memory
+      placeholder: 32 GB LPDDR5X-8533 (shared with the GPU)
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands you ran
+      description: The full command lines, including warmups, runs, tier and seed.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: result-file
+    attributes:
+      label: Result file
+      description: Attach the schema-v1 JSON the harness wrote under `docs/benchmarks/results/`, or paste the summary block from it.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: Hardware probe
+      description: Paste `python scripts/probe_hardware.py --out probe.json` output for your machine.
+      render: json
+    validations:
+      required: false
+  - type: checkboxes
+    id: conditions
+    attributes:
+      label: Measurement conditions
+      options:
+        - label: On AC power, with no other heavy workload running.
+          required: true
+        - label: At least 3 warmup runs before the timed runs.
+          required: true
+        - label: I did not edit the numbers by hand.
+          required: true

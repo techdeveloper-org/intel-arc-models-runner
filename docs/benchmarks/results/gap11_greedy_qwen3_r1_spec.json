@@ -1,0 +1,10 @@
+{
+  "label": "qwen3_r1",
+  "mode": "spec",
+  "target_device": "GPU",
+  "draft_device": "NPU",
+  "genai_file": "C:\\Users\\techd\\Documents\\workspace-spring-tool-suite-4-4.27.0-new\\openvino.genai\\build-pip\\openvino_genai\\__init__.py",
+  "max_new_tokens": 48,
+  "status": "not_run",
+  "reason": "Exception from src\\inference\\src\\cpp\\core.cpp:120:\nException from src\\inference\\src\\dev\\plugin.cpp:54:\nException from src\\inference\\src\\dev\\plugin.cpp:54:\nException from src\\plugins\\intel_npu\\src\\plugin\\src\\plugin.cpp:472:\nException from src\\plugins\\intel_npu\\src\\compiler_adapter\\src\\ze_graph_ext_wrappers.cpp:498:\nCompilation failed. Level0 pfnCreate2 result: ZE_RESULT_ERROR_INVALID_NULL_POINTER, code 0x78000007 - pointer argument may not be nullptr . [NPU_VCL] Compiler returned msg:\nCompilation failed\n\n\n\n\n"
+}

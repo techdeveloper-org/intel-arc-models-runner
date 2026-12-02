@@ -1,0 +1,27 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      openvino:
+        patterns:
+          - "openvino*"
+      dev-tooling:
+        dependency-type: development
+    ignore:
+      # openvino-genai is built against one runtime minor; a runtime bump alone breaks the
+      # py_openvino_genai DLL import, so runtime and GenAI wheels must move together.
+      - dependency-name: "openvino"
+        update-types: ["version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: "/"
+    schedule:
+      interval: monthly

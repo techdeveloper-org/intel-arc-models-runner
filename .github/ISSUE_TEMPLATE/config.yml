@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or setup help
+    url: https://github.com/techdeveloper-org/intel-arc-models-runner/discussions
+    about: Ask about installation, drivers, model conversion, or which device to target.
+  - name: Security vulnerability
+    url: https://github.com/techdeveloper-org/intel-arc-models-runner/security/advisories/new
+    about: Report privately. Do not open a public issue for a security problem.

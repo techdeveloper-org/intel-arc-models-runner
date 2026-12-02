@@ -1,0 +1,10 @@
+{
+  "label": "qwen3_r2",
+  "mode": "spec",
+  "target_device": "GPU",
+  "draft_device": "NPU",
+  "genai_file": "C:\\Users\\techd\\Documents\\workspace-spring-tool-suite-4-4.27.0-new\\openvino.genai\\build-pip\\openvino_genai\\__init__.py",
+  "max_new_tokens": 48,
+  "status": "not_run",
+  "reason": "Exception from src\\inference\\src\\cpp\\core.cpp:84:\nCheck 'compatible_shape' failed at src\\core\\src\\op\\read_value.cpp:86:\nThe shape specified in the Variable has to extend (relax) the shape inferred from the initializing subgraph. Variable shape: [?,2,..128,64] Initialization shape: [?,8,0,128]\n\n"
+}

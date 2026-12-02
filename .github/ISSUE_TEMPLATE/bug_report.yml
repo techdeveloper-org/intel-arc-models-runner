@@ -1,0 +1,77 @@
+name: Bug report
+description: Something in the runner is wrong, crashes, or reports a number you cannot reproduce.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. The project's honesty rule applies to bugs too: an unmeasured value is
+        reported as not measured, never estimated. `arc-runner doctor --json` collects most of the
+        environment facts below without exposing prompts or model content.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The observed behaviour, including the exact error text or wrong number.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What the docs or the CLI help say should happen.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: The smallest command, request or test that shows the problem.
+      placeholder: |
+        1. arc-runner serve --default-model qwen-2.5-1.5b
+        2. curl -s localhost:11434/api/generate -d '{"model":"qwen-2.5-1.5b","prompt":"hi"}'
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: arc-runner doctor --json
+      description: Paste the report. It contains versions and device names only.
+      render: json
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: Server or benchmark log lines. Remove anything you consider private.
+      render: text
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `arc-runner --version`.
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware and driver
+      description: GPU or NPU model, driver version, OS build, and whether it is a laptop with shared memory.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues for the same problem.
+          required: true
+        - label: I ran `arc-runner doctor` and pasted the result.
+          required: false
+        - label: I did not paste model weights, tokens, or private prompts.
+          required: true

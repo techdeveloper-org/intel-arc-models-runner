@@ -5,6 +5,7 @@ All notable changes to this project are documented in this file. The format foll
 ## [Unreleased]
 
 ### Added
+- feat(cli): `arc-runner doctor` runs seven pre-flight checks (interpreter, OpenVINO wheel series, `openvino_genai` import, DLL search path, Level Zero Sysman, visible accelerators, model directory), prints one remediation line per problem and exits non-zero only on a failure; `--json` emits a `doctor.v1` report.
 - feat(engine): `arc_model_manifest.json` (`context_window`) and GGUF `*.context_length` are now context-window sources, so each model states its own window instead of inheriting a fixed 8192 or 4096. Order: `ARC_CONTEXT_WINDOW`, `config.json`, manifest, GGUF metadata, 4096 (#73).
 - feat(quant): `tokenizer_artifacts` rebuilds a GGUF tokenizer as uncapped OpenVINO IR from the container's vocabulary and merges, and records the model's own window as `model_max_length` (#73).
 - feat(scripts): the Claude Code launchers pass `--strict-mcp-config`, `--tools Read,Edit,Write,Bash,Glob,Grep` and `--effort low` by default, and accept `-McpConfig` / `--mcp-config` to opt back into MCP servers (#73).
@@ -20,6 +21,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ### Not done
 - The rebuilt tokenizer was verified on one model only (`qwen-2.5-3b`); other GGUF families with a non-GPT-2 vocabulary keep the embedded tokenizer and the chunked recount.
+
+### Fixed
+- fix(utils): a DriverStore directory that holds a stale `ze_loader.dll` is no longer registered as a DLL directory. Windows keeps every installed driver package under `DriverStore`, so `os.add_dll_directory` made ctypes resolve a stale Level Zero loader whose `zeInit` threw a C++ exception (Windows 0xe06d7363) or blocked; the System32 loader is used whenever it exists and the DriverStore copy stays the fallback when it does not. This is why `scripts/probe_hardware.py` and four `test_benchmark_measurement.py` cases timed out after 60 s.
+- fix(devices): `zes_preinit` and `LevelZeroSysman` keep the `ctypes.CDLL` handle for the Level Zero loader in `_LOADER_HANDLES`, so the loader is never unloaded between `zesInit` and `zeInit` (a dropped handle loses the loader's own init state).
+- fix(deps): `openvino` is constrained to `>=2026.4.1,<2026.5`, the series `openvino-genai` is built against; an unpinned `openvino 2026.5.0` installed by pip made every engine test fail with `DLL load failed ... The specified procedure could not be found`.
+- fix(tests): the draft-device tests assert the documented NPU, GPU, CPU chain (GPU first after an NPU rejection, CPU only when the GPU refuses too) and the `KV_CACHE_PRECISION=f16` target property, instead of the pre-chain behaviour.
 
 
 ## [0.2.7] - 2026-11-07

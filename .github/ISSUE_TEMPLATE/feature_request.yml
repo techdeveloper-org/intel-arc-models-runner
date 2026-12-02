@@ -1,0 +1,46 @@
+name: Feature request
+description: Ask for a capability, a device target, a model family, or an API route.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you cannot do today, and on which hardware. A measured bottleneck is stronger than a preference.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: The behaviour you want, including the API shape if it is a route or an option.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
+      description: Other runners, settings or workarounds, and why they were not enough.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Engine and devices (GPU, NPU, CPU)
+        - Server and API compatibility
+        - Model hub and GGUF conversion
+        - Benchmarks and measurement
+        - CLI and web UI
+        - Docs
+    validations:
+      required: true
+  - type: checkboxes
+    id: honesty
+    attributes:
+      label: Honesty rule
+      options:
+        - label: I understand a feature that cannot be measured on my hardware will be documented as unmeasured, not estimated.
+          required: true

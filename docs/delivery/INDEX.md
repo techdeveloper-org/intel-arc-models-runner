@@ -2,10 +2,10 @@
 doc_id: DOC-INDEX
 title: Delivery document index
 stage: all
-version: 1.40.0
+version: 1.41.0
 status: draft
 created: 2026-10-29
-updated: 2026-11-07
+updated: 2026-12-02
 authors: [main session, CLI session, Gemini 3.8 Flash]
 reviewers: [user]
 ---
@@ -17,7 +17,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | doc_id | Title | Version | Status | Stage | Path |
 |:--|:--|:--|:--|:--|:--|
 | DOC-DECISION-LOG | Decision log | 1.20.0 | draft | all | DECISION_LOG.md |
-| DOC-RESUME | Resume checkpoint | 1.24.0 | draft | all | RESUME.md |
+| DOC-RESUME | Resume checkpoint | 1.25.0 | draft | all | RESUME.md |
 | DOC-TRACEABILITY | Finding to requirement to code to test traceability | 1.8.0 | draft | all | TRACEABILITY.md |
 | DOC-SA-STAGE | Slice S-A - remove fabricated values | 1.0.0 | draft | S-A | stages/S-A-honesty/STAGE.md |
 | DOC-SB-STAGE | Slice S-B - native memory safety | 1.0.0 | draft | S-B | stages/S-B-memory-safety/STAGE.md |
@@ -45,7 +45,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | DOC-R09-REVIEW | R09 - Level Zero / Sysman / OpenVINO device handling: second opinion | 1.0.0 | draft | S-G | reviews/R09_gpu_driver_second_opinion.md |
 | DOC-R10-REVIEW | R10 Release-readiness review for v0.2.0 (nothing tagged, published or pushed) | 1.0.0 | draft | S-G | reviews/R10_release_readiness.md |
 | DOC-R07-REVIEW | R07 Faithfulness audit of repository claims | 1.0.0 | draft | S-G | reviews/R07_faithfulness_audit.md |
-| DOC-INDEX | Delivery document index | 1.40.0 | draft | all | INDEX.md |
+| DOC-INDEX | Delivery document index | 1.41.0 | draft | all | INDEX.md |
 
 ## Revision history
 | Version | Date | Author | What changed | Why | Commit |
@@ -91,3 +91,4 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | 1.38.0 | 2026-10-31 | CLI session | Add DOC-PERF-WP07-STAGE v1.0.0, update DOC-DECISION-LOG v1.19.0, DOC-RESUME v1.22.0, DOC-TRACEABILITY v1.7.0 | WP-07 thermal monitor and throttle policy delivery | pending |
 | 1.39.0 | 2026-10-31 | CLI session | Add DOC-PERF-WP08-STAGE v1.0.0, update DOC-DECISION-LOG v1.20.0, DOC-RESUME v1.23.0, DOC-TRACEABILITY v1.8.0 | WP-CONC & WP-PERF concurrency correctness and performance optimization delivery | pending |
 | 1.40.0 | 2026-11-07 | technical-writer-agent | Add DOC-NPU-027-STAGE v1.0.0, update DOC-RESUME v1.24.0 | release 0.2.7 documentation (#67, #68, #69) | pending |
+| 1.41.0 | 2026-12-02 | CLI session | Update DOC-RESUME to v1.25.0 | session 2026-12-02: environment defect fixes, arc-runner doctor, honest README benchmark table, generated test matrix | pending |

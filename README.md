@@ -4,10 +4,31 @@
 [![Intel](https://img.shields.io/badge/Hardware-Intel%20Arc%20GPU%20%7C%20Intel%20NPU-0071C5.svg)](https://www.intel.com)
 [![API](https://img.shields.io/badge/API-Ollama%20%7C%20OpenAI%20Compatible-green.svg)](https://github.com/techdeveloper-org/intel-arc-models-runner)
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org)
+[![CI](https://github.com/techdeveloper-org/intel-arc-models-runner/actions/workflows/ci.yml/badge.svg)](https://github.com/techdeveloper-org/intel-arc-models-runner/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/Tests-pytest%20suite-brightgreen.svg)](docs/testing.md)
 [![Release](https://img.shields.io/badge/Release-v0.2.7%20(not%20published)-orange.svg)](https://github.com/techdeveloper-org/intel-arc-models-runner/releases)
 
-A purpose-built, mathematically proven, zero-bloat local LLM runner, multi-modal generative studio, and high-throughput server engineered specifically for **Intel® Arc™ GPUs (discrete & integrated)** and **Intel® NPUs (Neural Processing Units)**.
+A local LLM runner, multi-modal generative studio and Ollama/OpenAI/Anthropic-compatible server
+engineered specifically for **Intel® Arc™ GPUs (discrete and integrated)** and **Intel® AI Boost
+NPUs**, built directly on OpenVINO GenAI and Level Zero.
+
+**What makes it different:** it runs on the Arc GPU or the NPU instead of silently falling back to
+the CPU, it measures instead of estimating (an unmeasured number is published as *not measured*),
+and every performance figure in this README comes from a committed result file you can re-run.
+
+```bash
+pip install arc-runner         # or: .\install.bat  on Windows
+arc-runner doctor              # checks the interpreter, OpenVINO wheels, Level Zero, devices, models
+arc-runner pull qwen-2.5-1.5b  # OpenVINO INT4 weights, resumable download
+arc-runner serve --default-model qwen-2.5-1.5b
+curl -s localhost:11434/api/generate -d '{"model":"qwen-2.5-1.5b","prompt":"Explain XMX in one paragraph"}'
+```
+
+`arc-runner doctor` reports one remediation line per problem and exits non-zero only on a real
+failure, so it is safe to paste into an issue. Open WebUI, Cursor, Claude Code and LangChain can
+point at `http://127.0.0.1:11434` unchanged.
+
+If this saves you from a CPU fallback, a ⭐ helps other Intel GPU owners find it.
 
 ---
 
@@ -637,41 +658,86 @@ Results are saved to `scratch/live_real_models_benchmark_results.json`.
 
 ---
 
-## 📊 Benchmark Highlights: Intel Arc vs. Ollama CPU
+## 📊 Benchmark Highlights: Intel Arc GPU and NPU vs the same runtime on CPU
 
-When Ollama runs on Intel Core Ultra systems, it silently falls back to 100% CPU execution. `intel-arc-models-runner` unleashes native GPU and NPU acceleration directly on Intel silicon.
+The column labelled **CPU** is OpenVINO running on the host CPU with the same model, the same
+runtime and the same harness as the GPU and NPU columns. **No Ollama run exists in this
+repository's result files** (`environment.ollama_version` is `null` in every schema-v1 file), so no
+Ollama comparison is claimed here; see the honest [empirical silicon notes](docs/benchmarks/empirical_silicon.md)
+for which older figures had to be withdrawn.
 
-The figures below are **100% empirically measured** on our physical testbed (**Intel® Core™ Ultra 5 125H** with Xe-LPG integrated GPU and Intel® AI Boost NPU 3720) across 10–30 timed benchmark runs per tier. Metrics are reported as median ± 95% Student-t confidence interval directly from schema-v1 JSON result files in `docs/benchmarks/results/`:
+Every number below is a **median of timed runs from a committed schema-v1 result file** on the
+project testbed (**Intel® Core™ Ultra 5 125H**, Xe-LPG iGPU, AI Boost NPU 3720, 16 GB DDR5,
+Windows 11, OpenVINO GenAI 2026.4.1.0). Warmups are excluded. Tiers are prompt lengths defined in
+[the benchmark method](docs/benchmarks/METHOD.md).
 
-| Workload & Model | Ollama / CPU Baseline (100% CPU Fallback) | `arc-runner` AI Boost NPU (Low Power) | `arc-runner` Arc Xe-LPG iGPU | Hardware Advantage on Silicon | Result File Source |
-|:---|:---:|:---:|:---:|:---|:---|
-| **Qwen2.5-1.5B (TTFT)** | 355 ms ± 112 | 2,250 ms ± 57.1 | **20.1 ms ± 0.63** | **17.7× Faster TTFT** 🚀 | `llm_qwen-2.5-1.5b_20261029T111424Z.v1.json` |
-| **Qwen2.5-1.5B (Decode)** | 13.4 tok/s ± 2.35 | 15.4 tok/s ± 1.12 | **52.2 tok/s ± 1.92** | **3.9× Higher Throughput** ⚡ | `llm_qwen-2.5-1.5b_20261029T111424Z.v1.json` |
-| **Whisper-Tiny (STT)** | 0.331 s (54.4 aud-s/s) | — | **0.088 s (204 aud-s/s)** | **3.75× Faster Speech STT** 🎙️ | `audio_stt_whisper-tiny_20261029T123205Z.v1.json` |
-| **Qwen2-VL-7B (Vision AI)**| 8.75 s ± 0.73 | — | **1.23 s ± 0.03** | **7.1× Faster Visual QA** 👁️ | `vlm_qwen2-vl-7b_20261029T122931Z.v1.json` |
-| **Stable Diffusion v1.5** | ~940 ms/step (CPU est.) | — | **94 ms/step (10.6 it/s)** | **10.6 it/s Native Image Gen** 🎨 | `image_stable-diffusion-v1-5_20261030T082445Z.v1.json` |
-| **DeepSeek-R1-1.5B** | 12.1 tok/s (CPU est.) | — | **31.9 tok/s** | **2.6× Faster Reasoning** 🧠 | `llm_deepseek-r1-1.5b_20261031T041751Z.quick.json` |
+| Workload (tier) | CPU (OpenVINO) | Arc Xe-LPG iGPU | AI Boost NPU | GPU vs CPU | Source file (timed runs per cell) |
+|:---|:---:|:---:|:---:|:---:|:---|
+| Qwen2.5-1.5B INT4, TTFT (low) | 260.6 ms | **23.8 ms** | 2,339.1 ms | 11.0× lower latency | `llm_qwen-2.5-1.5b_20261030T070037Z.v1.json` (n=30) |
+| Qwen2.5-1.5B INT4, TTFT (medium) | 106.2 ms | **25.0 ms** | 2,321.0 ms | 4.2× lower latency | same file (n=30) |
+| Qwen2.5-1.5B INT4, TTFT (hard) | 275.5 ms | **71.4 ms** | 2,377.1 ms | 3.9× lower latency | same file (n=30) |
+| Qwen2.5-1.5B INT4, decode (low) | 18.20 tok/s | **46.24 tok/s** | 15.02 tok/s | 2.5× higher | same file (n=30) |
+| Qwen2.5-1.5B INT4, decode (medium) | 13.32 tok/s | **41.39 tok/s** | 14.68 tok/s | 3.1× higher | same file (n=30) |
+| Qwen2.5-1.5B INT4, decode (hard) | 13.10 tok/s | **36.33 tok/s** | 13.52 tok/s | 2.8× higher | same file (n=30) |
+| Whisper-Tiny speech-to-text (hard) | 0.331 s (54.4 audio-s/s) | **0.088 s (204.0 audio-s/s)** | not run | 3.8× shorter | `audio_stt_whisper-tiny_20261029T123205Z.v1.json` (n=10) |
+| Qwen2-VL-7B visual QA (low) | 8.750 s | **1.230 s** | not run | 7.1× shorter | `vlm_qwen2-vl-7b_20261029T122931Z.v1.json` (n=10) |
+| Qwen2-VL-7B visual QA (hard) | 85.091 s | **15.620 s** | not run | 5.4× shorter | same file (n=10) |
+| Stable Diffusion 1.5 (low tier) | not run | **11.26 s/image, 94.0 ms/step, 10.63 it/s** | not run | — | `image_stable-diffusion-v1-5_20261030T082445Z.v1.json` (n=3) |
+| DeepSeek-R1-1.5B, decode (quick API run) | not run | **31.87 tok/s** | not run | — | `llm_deepseek-r1-1.5b_20261031T041751Z.quick.json` (n=5) |
 
-> **Hardware Specification**: Host CPU: Intel® Core™ Ultra 5 125H (14 cores, 18 threads) · GPU: Intel® Arc™ Graphics (Xe-LPG integrated) · NPU: Intel® AI Boost NPU 3720 · RAM: 16 GB DDR5 · OS: Windows 11 · Runtime: OpenVINO™ GenAI 2026.4.1.0. *(Note: Discrete Arc A770 desktop results and external wall-power meter readings will be published once measured on dedicated discrete testbeds).*
+**What this table does not say.** The DeepSeek row is a 5-run quick benchmark, which is weak
+evidence and is labelled as such. The image row has no CPU baseline. No row is a power or
+energy claim: `package_power_w` is `null` in these files because no wall meter reading exists.
+Speed-up *gates* (the statistical claim test) are evaluated separately and are reported in the
+[benchmarks hub](docs/benchmarks/README.md); where a gate refused a verdict, no ratio is claimed
+here. Discrete Arc A770/B580 and Lunar Lake numbers are not published: that hardware has not been
+tested.
 
-👉 *For the comprehensive benchmark matrix, mathematical proofs M59–M134, and 30-case Triad audit, visit: [**Benchmarks & Empirical Proofs Hub**](docs/benchmarks/README.md)*
+👉 *Full matrix, per-tier statistics and the honesty gates: [**Benchmarks & Empirical Proofs Hub**](docs/benchmarks/README.md)*
 
 ---
 
 ## 🧪 Test Coverage
 
-Measured on 2026-10-29 (Linux x86-64 VM, no Intel GPU or NPU): `pytest --collect-only` collects **1507 tests in 72 modules**; `pytest -m "not hardware"` collects 1484 and gives **1476 passed, 8 skipped, 0 failed**. The other **23 tests are marked `hardware`** (21 in `tests/integration/test_real_hardware.py`, 2 in `tests/test_plan_gap_tests.py`), were **not run** for these numbers, and are not counted as passed. The 8 skips are one Windows-only DLL-directory test, six tests needing a Level Zero driver and one needing a Quick Sync device. The suite keeps growing; see [the test guide](docs/testing.md) for the per-module table and how to regenerate it.
-- **Hardware Integration**: `tests/integration/test_real_hardware.py` holds 21 tests meant for Intel Core Ultra hardware; this repository has no committed run log for them, so no on-silicon pass count is claimed.
-- **Multi-Modal Studio**: 33 Studio Web UI triad tests, 38 slide compositor tests, and 42 next-gen orchestration tests (collected).
-- **Engines & Protocols**: tests for OpenVINO GenAI engines, continuous batching, LoRA swapping, and SSE streaming.
+Measured on 2026-12-02 on Windows 11 (Intel Core Ultra 5 125H, Arc iGPU, AI Boost NPU):
+`pytest --collect-only` collects **2747 tests in 125 modules**; `pytest -m "not hardware"` collects
+2723 and gives **2719 passed, 4 skipped, 0 failed (about 6 min)**. The other **24 tests are marked
+`hardware`** (21 in `tests/integration/test_real_hardware.py`, 2 in `tests/test_plan_gap_tests.py`,
+1 in `tests/test_engine_compile_cache_warmup.py`); they were **not run** for these numbers and are
+not counted as passed. The 4 skips are two sanitizer harnesses (mingw has no `libasan`), one
+POSIX-only `.so` build and one test that needs `/proc`. The per-module matrix in
+[the test guide](docs/testing.md) is generated from the suite by `python scripts/render_test_matrix.py`,
+and CI fails when it drifts.
 
 ```bash
 # Non-hardware tests (what the counts above use)
 python -m pytest -m "not hardware"
-# → 1476 passed, 8 skipped (Linux, 2026-10-29, about 67 s)
+# → 2719 passed, 4 skipped (Windows 11, 2026-12-02, about 6 min)
+```
 ```
 
 👉 *For the complete test module matrix and instructions, see: [**Complete Test Coverage Guide**](docs/testing.md)*
+
+---
+
+## 🩺 Troubleshooting
+
+Start with `arc-runner doctor` (add `--json` for a machine-readable `doctor.v1` report). It checks
+the interpreter, the OpenVINO wheel series, the `openvino_genai` import, the Windows DLL search
+path, Level Zero Sysman, the visible accelerators and the model directory, and prints one
+remediation line per problem.
+
+| Symptom | Cause | Fix |
+|:---|:---|:---|
+| `ImportError: DLL load failed while importing py_openvino_genai: The specified procedure could not be found` | `openvino` was upgraded on its own; the GenAI wheel is built against one runtime minor | `pip install "openvino==<version of openvino-genai>"`, or reinstall with `pip install -e ".[dev]"`; `arc-runner doctor` names both versions |
+| `scripts/probe_hardware.py` or a telemetry call hangs for a minute, or `zeInit` throws `0xe06d7363` | a stale `ze_loader.dll` from a `DriverStore` driver package was registered as a DLL directory | fixed in 0.2.7+: the System32 loader wins whenever it exists; check with `arc-runner doctor` |
+| `arc-runner devices` shows only the CPU | the Intel graphics or NPU driver is missing | install the latest Intel Graphics Driver; NPUs need the Intel NPU driver |
+| Model loads but a request returns 500 with `DeviceNotFoundError` | the requested device is not present on this machine | `arc-runner devices --json`, then pass `--device CPU` or `--device GPU` |
+| A benchmark refuses a verdict or reports a coefficient of variation above 10 % | the machine was busy, on battery, or thermally throttling | re-run on AC power with nothing else running and a cool-down between tiers, as in [the method](docs/benchmarks/METHOD.md) |
+
+Windows notes: `pip install` does not add `Scripts` to `PATH`; run `install.bat` in the same
+environment. If a script is blocked by the PowerShell execution policy, use `install.bat`, which
+bypasses it for that process only.
 
 ---
 

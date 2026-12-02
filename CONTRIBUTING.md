@@ -18,10 +18,15 @@ cd intel-arc-models-runner
 pip install -e ".[dev]"
 ```
 
-### 3. Verify Hardware Discovery
+### 3. Verify the Environment
 ```bash
-python -m arc_runner.cli.main devices
+arc-runner doctor      # interpreter, OpenVINO wheel series, openvino_genai import, DLL search path,
+                      # Level Zero, visible accelerators, model directory; exits non-zero only on a failure
+arc-runner devices     # the accelerator inventory OpenVINO sees
 ```
+
+`doctor --json` emits a `doctor.v1` document, which is the fastest thing to paste into an issue: it
+contains versions and device names, never prompts or model content.
 
 ---
 
