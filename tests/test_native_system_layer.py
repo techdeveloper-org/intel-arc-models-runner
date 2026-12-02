@@ -132,6 +132,8 @@ def test_p9_sysman_live_telemetry_reporting() -> None:
     sysman = LevelZeroSysman()
     if not sysman.is_available:
         pytest.skip("Level Zero driver not available")
+    if not sysman._devices:
+        pytest.skip("Level Zero loaded but exposes no GPU device on this host")
     total_mb, free_mb = sysman.query_gpu_memory(0)
     assert total_mb is not None
     assert total_mb > 0

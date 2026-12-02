@@ -42,7 +42,7 @@ keywords = [
 dependencies = [
     "openvino>=2026.4.1,<2026.5",
     "openvino-genai>=2026.0.0.0",
-    "openvino-tokenizers>=2026.0.0.0",
+    "openvino-tokenizers>=2026.4.1,<2026.5",
     "pydantic>=2.5.0",
     "rich>=13.7.0",
     "fastapi>=0.110.0",
@@ -67,8 +67,8 @@ Issues = "https://github.com/techdeveloper-org/intel-arc-models-runner/issues"
 [project.optional-dependencies]
 # GGUF tokenizer rebuild (quant/tokenizer_artifacts.py imports these lazily).
 gguf = [
-    "transformers>=4.36.0",
-    "tokenizers>=0.15.0"
+    "transformers>=4.36,<5",
+    "tokenizers>=0.15,<1"
 ]
 # Video export falls back to OpenCV when imageio is absent, so it is optional.
 video = [

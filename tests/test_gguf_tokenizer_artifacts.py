@@ -11,11 +11,29 @@ import pytest
 from arc_runner.quant import tokenizer_artifacts as ta
 
 
+def _bytes_to_unicode() -> Dict[int, str]:
+    """Return the GPT-2 byte-to-unicode table.
+
+    The table is rebuilt here instead of importing
+    ``transformers.models.gpt2.tokenization_gpt2.bytes_to_unicode``, which moved out of that
+    module in transformers 5 and broke this suite on a clean runner.
+
+    Returns:
+        Dict[int, str]: Byte value to printable unicode character.
+    """
+    printable = list(range(ord("!"), ord("~") + 1)) + list(range(ord("¡"), ord("¬") + 1)) + list(range(ord("®"), ord("ÿ") + 1))
+    mapping = {value: chr(value) for value in printable}
+    offset = 0
+    for value in range(256):
+        if value not in mapping:
+            mapping[value] = chr(256 + offset)
+            offset += 1
+    return mapping
+
+
 def _byte_level_vocab() -> List[str]:
     """Return the 256 GPT-2 byte-level tokens plus three special tokens."""
-    from transformers.models.gpt2.tokenization_gpt2 import bytes_to_unicode
-
-    vocab = list(bytes_to_unicode().values())
+    vocab = list(_bytes_to_unicode().values())
     vocab.extend(["<|endoftext|>", "<|im_end|>", "<|im_start|>"])
     return vocab
 

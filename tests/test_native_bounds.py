@@ -16,7 +16,7 @@ from arc_runner.core.exceptions import NativeBoundsError, NativeLayerError
 from arc_runner.engine.flash_stream.weight_streamer import FlashStreamWeightManager
 from arc_runner.native import bridge
 from arc_runner.native import build_native
-from arc_runner.native.bridge import NativeMemoryEngine, _sidecar_matches, _validate_u64
+from arc_runner.native.bridge import ARC_NATIVE_ABI_VERSION, NativeMemoryEngine, _sidecar_matches, _validate_u64
 from tests.test_flash_stream_triad import build_synthetic_flash_gguf
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -334,17 +334,17 @@ def test_library_name_matches_target_platform() -> None:
 @pytest.mark.skipif(shutil.which("gcc") is None, reason="gcc not available")
 @pytest.mark.skipif(sys.platform == "win32", reason="builds the POSIX .so (needs -ldl); the Windows DLL is built by build_native.py itself")
 def test_compile_library_produces_loadable_abi2_library_with_matching_sidecar(tmp_path: Path) -> None:
-    """The build script emits a -Werror-clean library whose sidecar hash matches and ABI is 3."""
+    """The build script emits a -Werror-clean library whose sidecar hash matches and ABI is current."""
     output = tmp_path / "libarc_native_sys.so"
     build_native.compile_library(output, target_windows=False)
     sidecar = build_native.write_build_info(output, build_native.find_compiler(), target_windows=False)
     info = json.loads(sidecar.read_text(encoding="utf-8"))
     assert info["sha256"] == hashlib.sha256(output.read_bytes()).hexdigest()
-    assert info["abi_version"] == 3
+    assert info["abi_version"] == ARC_NATIVE_ABI_VERSION
     assert "-mavx2" not in json.dumps(info["flags"])
     library = ctypes.CDLL(str(output))
     library.arc_native_abi_version.restype = ctypes.c_uint32
-    assert library.arc_native_abi_version() == 3
+    assert library.arc_native_abi_version() == ARC_NATIVE_ABI_VERSION
 
 
 @pytest.mark.skipif(shutil.which("x86_64-w64-mingw32-gcc") is None, reason="mingw-w64 cross compiler not available")

@@ -9,6 +9,7 @@ under the guidance of the QA & Testing Specialist Council and governing rules:
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from typing import List, Tuple
@@ -28,6 +29,7 @@ from arc_runner.native.usm_streamer import USMTokenStreamer
 # POSITIVE TESTS (TC-P01 .. TC-P05)
 # ============================================================================
 
+@pytest.mark.skipif(sys.platform != "win32", reason="ProcessGovernor controls Win32 scheduling APIs")
 def test_tc_p01_governor_boost_high() -> None:
     """TC-P01: ProcessGovernor successfully boosts process priority."""
     gov = ProcessGovernor()
@@ -38,6 +40,7 @@ def test_tc_p01_governor_boost_high() -> None:
     assert gov._is_active is False
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="ProcessGovernor controls Win32 scheduling APIs")
 def test_tc_p02_governor_context_manager() -> None:
     """TC-P02: ProcessGovernor RAII context manager cleanly activates and restores."""
     with ProcessGovernor() as gov:
@@ -153,6 +156,7 @@ def test_tc_n05_usm_ring_double_close() -> None:
 # EDGE-CASE TESTS (TC-E01 .. TC-E05)
 # ============================================================================
 
+@pytest.mark.skipif(sys.platform != "win32", reason="ProcessGovernor controls Win32 scheduling APIs")
 def test_tc_e01_governor_rapid_boost_restore_cycles() -> None:
     """TC-E01: Rapid consecutive boost and restore cycles remain idempotent and crash-free."""
     gov = ProcessGovernor()

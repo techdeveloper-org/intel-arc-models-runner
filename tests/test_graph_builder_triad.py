@@ -204,7 +204,9 @@ class TestGraphBuilderNegative:
     def test_synthesize_when_output_dir_read_only_then_raises_filesystem_error(self, tmp_path: Path) -> None:
         """Verify invalid path raises GraphBuilderError."""
         summary = _create_qwen_summary()
-        invalid_path = Path("Z:/non_existent_mount/forbidden/dir")
+        blocking_file = tmp_path / "not_a_directory"
+        blocking_file.write_text("x", encoding="utf-8")
+        invalid_path = blocking_file / "forbidden" / "dir"
 
         with pytest.raises(GraphBuilderError):
             synthesizer = OpenVINOGraphSynthesizer(summary, invalid_path)
