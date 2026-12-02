@@ -22,6 +22,7 @@ from arc_runner.benchmark.runner import BenchmarkRunner
 from arc_runner.core.constants import DEFAULT_HOST, DEFAULT_PORT, graceful_shutdown_s
 from arc_runner.core.exceptions import ConfigurationError
 from arc_runner.core.logging import get_logger, setup_logging
+from arc_runner.core.model_paths import ModelPathProvider
 from arc_runner.devices.detector import DeviceDetector
 from arc_runner.devices.models import DeviceType, SystemTopology
 from arc_runner.engine.aot_cache import AOTCompilationManager
@@ -210,68 +211,70 @@ def run_server(
 
 
 def handle_pull(model_id: str, base_dir: Optional[str] = None) -> int:
-    """Handle CLI command to download and verify an OpenVINO model.
+    """Handle CLI command to download and verify an OpenVINO or Ollama model.
 
     Args:
-        model_id: Target model name alias or repository identifier.
-        base_dir: Optional storage directory path.
+        model_id: Target model name alias, ``ollama:<tag>``, or Hugging Face repo id.
+        base_dir: Optional storage directory path override.
 
     Returns:
         int: Process exit code.
     """
     console = Console()
+    hub = HubManager(base_models_dir=base_dir)
+    cleaned_id = model_id.strip()
 
-    if model_id.startswith("ollama:"):
-        clean_tag = model_id[7:]
+    is_explicit_ollama = cleaned_id.startswith("ollama:")
+    is_direct_ollama_tag = (
+        not is_explicit_ollama
+        and ":" in cleaned_id
+        and not ModelRegistry.is_curated(cleaned_id)
+    )
+
+    if is_explicit_ollama or is_direct_ollama_tag:
+        clean_tag = cleaned_id[7:] if is_explicit_ollama else cleaned_id
         console.print(f"[bold cyan]Pulling Ollama model from registry.ollama.ai:[/bold cyan] {clean_tag}")
         try:
             importer = OllamaImporter()
             last_pct = -1.0
+
             def on_progress(dl: int, total: int) -> None:
                 nonlocal last_pct
                 pct = (dl / total) * 100.0 if total > 0 else 0.0
                 if pct - last_pct >= 5.0 or pct >= 100.0:
                     last_pct = pct
-                    console.print(f"  [cyan]Downloading Ollama layer:[/cyan] {dl / (1024*1024):.1f} / {total / (1024*1024):.1f} MB ({pct:.1f}%)")
+                    console.print(
+                        f"  [cyan]Downloading Ollama layer:[/cyan] "
+                        f"{dl / (1024*1024):.1f} / {total / (1024*1024):.1f} MB ({pct:.1f}%)"
+                    )
 
-            dest_dir = importer.pull_and_transpile(clean_tag, progress_callback=on_progress)
-            console.print(f"[bold green]Model '{clean_tag}' successfully pulled, transpiled to Intel Arc INT4 OpenVINO IR, and cached in '{dest_dir}'.[/bold green]")
+            slug = ModelPathProvider.derive_model_dir_name(clean_tag.replace(":", "-"))
+            target_dir = hub.base_dir / slug
+            dest_dir = importer.pull_and_transpile(
+                clean_tag,
+                output_dir=target_dir,
+                progress_callback=on_progress,
+            )
+            console.print(
+                f"[bold green]Model '{clean_tag}' is ready for Intel OpenVINO in '{dest_dir}'.[/bold green]"
+            )
             return 0
         except Exception as exc:
-            console.print(f"[bold red]Failed to pull and transpile Ollama model '{clean_tag}':[/bold red] {exc}")
+            console.print(f"[bold red]Failed to pull and prepare Ollama model '{clean_tag}':[/bold red] {exc}")
             return 1
 
-    hub = HubManager(base_models_dir=base_dir)
-    try:
-        info = ModelRegistry.resolve(model_id)
-    except Exception:
-        if ":" in model_id or "/" in model_id:
-            console.print(f"[bold cyan]Resolving model from registry.ollama.ai:[/bold cyan] {model_id}")
-            try:
-                importer = OllamaImporter()
-                last_pct = -1.0
-                def on_progress(dl: int, total: int) -> None:
-                    nonlocal last_pct
-                    pct = (dl / total) * 100.0 if total > 0 else 0.0
-                    if pct - last_pct >= 5.0 or pct >= 100.0:
-                        last_pct = pct
-                        console.print(f"  [cyan]Downloading Ollama layer:[/cyan] {dl / (1024*1024):.1f} / {total / (1024*1024):.1f} MB ({pct:.1f}%)")
-
-                dest_dir = importer.pull_and_transpile(model_id, progress_callback=on_progress)
-                console.print(f"[bold green]Model '{model_id}' successfully pulled and transpiled to Intel Arc OpenVINO IR in '{dest_dir}'.[/bold green]")
-                return 0
-            except Exception as exc:
-                console.print(f"[bold red]Failed to pull from Ollama registry:[/bold red] {exc}")
-        raise
-
+    info = ModelRegistry.resolve(cleaned_id)
     console.print(f"[bold cyan]Pulling model:[/bold cyan] {info.alias} [dim]({info.repo_id})[/dim]")
     try:
         last_pct = -1.0
         final_verified: Optional[bool] = None
-        for progress in hub.pull(model_id, stream=True):
+        for progress in hub.pull(cleaned_id, stream=True):
             if progress.verified is not None:
                 final_verified = progress.verified
-            if progress.percent is not None and progress.percent != last_pct:
+            if progress.status.startswith("fallback to "):
+                console.print(f"  [yellow]![/yellow] OpenVINO Hub unavailable; {progress.status}")
+                last_pct = -1.0
+            elif progress.percent is not None and progress.percent != last_pct:
                 pct_str = f"{progress.percent:5.1f}%"
                 speed_str = f"{progress.speed_mbps:.1f} MB/s" if progress.speed_mbps else "calculating..."
                 eta_str = f"{progress.eta_seconds:.0f}s" if progress.eta_seconds else "-"
@@ -280,10 +283,11 @@ def handle_pull(model_id: str, base_dir: Optional[str] = None) -> int:
             elif progress.status in ("pulling manifest", "verifying checksum", "success"):
                 console.print(f"  [bold green]✔[/bold green] {progress.status}")
 
+        dest_path = hub.base_dir / info.alias.split(":")[0]
         if final_verified:
-            console.print(f"[bold green]Model '{info.alias}' successfully pulled and verified against Hub hashes.[/bold green]")
+            console.print(f"[bold green]Model '{info.alias}' successfully pulled and verified in '{dest_path}'.[/bold green]")
         else:
-            console.print(f"[bold yellow]Model '{info.alias}' pulled; no remote hashes were available, so it is NOT verified.[/bold yellow]")
+            console.print(f"[bold yellow]Model '{info.alias}' pulled to '{dest_path}'; no remote hashes were available, so it is NOT verified.[/bold yellow]")
         return 0
     except Exception as exc:
         console.print(f"[bold red]Pull failed:[/bold red] {exc}")
@@ -308,7 +312,12 @@ def handle_models(base_dir: Optional[str] = None, json_output: bool = False) -> 
         print(json.dumps(models, indent=2))
         return 0
 
-    table = Table(title="Installed OpenVINO Models", show_header=True, header_style="bold magenta")
+    table = Table(
+        title="Installed OpenVINO Models",
+        caption=f"Models directory: {hub.base_dir}",
+        show_header=True,
+        header_style="bold magenta",
+    )
     table.add_column("Model Name", style="bold white", min_width=22)
     table.add_column("Family", style="green", width=12)
     table.add_column("Parameters", style="yellow", width=12)
@@ -596,10 +605,16 @@ def handle_aot_compile(
     """
     console = Console()
     aot_mgr = AOTCompilationManager()
+    resolved_target = Path(model_id)
+    if not resolved_target.exists():
+        try:
+            resolved_target = ModelManager().resolve_model_path(model_id)
+        except Exception:
+            pass
 
     console.print(f"[bold cyan]Pre-compiling '{model_id}' for {device.upper()} silicon...[/bold cyan]")
     try:
-        result = aot_mgr.compile_model(model_path=model_id, device=device, prewarm=prewarm)
+        result = aot_mgr.compile_model(model_path=resolved_target, device=device, prewarm=prewarm, model_id=model_id)
         if json_output:
             data = {
                 "model_id": result.model_id,
@@ -669,7 +684,7 @@ def handle_embed(
 
 def handle_convert(
     input_path: str,
-    output_dir: str,
+    output_dir: Optional[str] = None,
     precision: str = "int4",
     device: str = "GPU",
     json_output: bool = False,
@@ -679,7 +694,8 @@ def handle_convert(
 
     Args:
         input_path: Source GGUF file path.
-        output_dir: Target directory path for generated IR XML/BIN.
+        output_dir: Optional target directory path or model name; defaults to the
+            unified models directory from ModelPathProvider.
         precision: Quantization precision ('int4', 'int8', 'fp16').
         device: Target execution silicon ('GPU', 'NPU', 'CPU').
         json_output: Output result in JSON format.
@@ -690,7 +706,8 @@ def handle_convert(
     """
     c = console or Console()
     try:
-        transpiler = GGUFTranspiler(input_path, output_dir)
+        resolved_out = ModelPathProvider.resolve_conversion_output_dir(input_path, output_dir)
+        transpiler = GGUFTranspiler(input_path, str(resolved_out))
         res = transpiler.transpile(precision=precision, target_device=device)
 
         if json_output:
@@ -1725,7 +1742,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     convert_parser = subparsers.add_parser("convert", help="Convert local GGUF container to OpenVINO IR format")
     convert_parser.add_argument("input", help="Source .gguf model container path")
-    convert_parser.add_argument("--output", "-o", required=True, help="Destination directory for OpenVINO IR files")
+    convert_parser.add_argument("--output", "-o", default=None, help="Destination directory or model name (defaults to unified models dir)")
     convert_parser.add_argument("--precision", default="int4", choices=["int4", "int8", "fp16"], help="Target weight precision")
     convert_parser.add_argument("--device", default="GPU", help="Target accelerator silicon")
     convert_parser.add_argument("--json", action="store_true", help="Output result summary in JSON format")

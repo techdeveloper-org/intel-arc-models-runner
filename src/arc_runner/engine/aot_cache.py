@@ -118,8 +118,11 @@ class AOTCompilationManager:
         t0 = time.perf_counter_ns()
         try:
             import openvino_genai as ov_genai
+            from arc_runner.engine.openvino_engine import OpenVINOGenAIEngine
+
+            pipeline_target = OpenVINOGenAIEngine._resolve_pipeline_target(path_obj, device.upper())
             config = {"CACHE_DIR": str(cache_path)}
-            pipe = ov_genai.LLMPipeline(str(path_obj), device.upper(), **config)
+            pipe = ov_genai.LLMPipeline(pipeline_target, device.upper(), **config)
             t1 = time.perf_counter_ns()
             compile_time_ms = (t1 - t0) / 1_000_000.0
 
@@ -150,7 +153,10 @@ class AOTCompilationManager:
         t_warm0 = time.perf_counter_ns()
         try:
             import openvino_genai as ov_genai
-            pipe_warm = ov_genai.LLMPipeline(str(path_obj), device.upper(), CACHE_DIR=str(cache_path))
+            from arc_runner.engine.openvino_engine import OpenVINOGenAIEngine
+
+            pipeline_target = OpenVINOGenAIEngine._resolve_pipeline_target(path_obj, device.upper())
+            pipe_warm = ov_genai.LLMPipeline(pipeline_target, device.upper(), CACHE_DIR=str(cache_path))
             t_warm1 = time.perf_counter_ns()
             warm_load_time_ms = (t_warm1 - t_warm0) / 1_000_000.0
             del pipe_warm

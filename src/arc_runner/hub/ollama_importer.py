@@ -192,7 +192,11 @@ class OllamaImporter:
         output_dir: Optional[Path] = None,
         progress_callback: Optional[Any] = None,
     ) -> Path:
-        """Download model directly from registry.ollama.ai and transpile to Intel Arc OpenVINO IR.
+        """Download model directly from registry.ollama.ai and prepare it for Intel OpenVINO execution.
+
+        Downloads and verifies the GGUF model layer from ``registry.ollama.ai``
+        into the blob cache with Range resumption, then packages a runnable
+        OpenVINO GenAI model directory inside the unified models root.
 
         Args:
             model_identifier: Ollama model tag e.g. 'qwen2.5:3b' or 'ollama:qwen2.5:3b'.
@@ -202,15 +206,15 @@ class OllamaImporter:
             progress_callback: Optional callable receiving (downloaded_bytes, total_bytes).
 
         Returns:
-            Path: Directory containing compiled OpenVINO IR and configuration.
+            Path: Directory containing compiled/packaged OpenVINO artifacts and configuration.
 
         Raises:
             OllamaClientError: If downloading manifest or layer fails.
-            TranspilationError: If transpilation to OpenVINO IR fails.
+            TranspilationError: If packaging or transpilation fails.
         """
-        from arc_runner.core.constants import DEFAULT_MODELS_DIR
+        from arc_runner.core.model_paths import ModelPathProvider
         from arc_runner.hub.ollama_client import OllamaClientError, OllamaRegistryClient
-        from arc_runner.quant.transpiler import GGUFTranspiler
+        from arc_runner.quant.graph_builder import package_gguf_for_openvino
 
         client = OllamaRegistryClient()
         manifest_dto = client.fetch_manifest(model_identifier)
@@ -229,18 +233,17 @@ class OllamaImporter:
         blob_path = client.stream_blob(ns, model_name, model_layer.digest, progress_callback=progress_callback)
 
         slug = f"{model_name}-{tag}-{precision}".replace(":", "-").replace(".", "_")
-        dest_dir = Path(output_dir) if output_dir else (DEFAULT_MODELS_DIR / slug)
+        models_root = ModelPathProvider.ensure_models_dir()
+        dest_dir = Path(output_dir).resolve() if output_dir else (models_root / slug)
         dest_dir.mkdir(parents=True, exist_ok=True)
 
-        logger.info(f"Transpiling GGUF blob to Intel Arc OpenVINO IR in {dest_dir} targeting {target_device}...")
-        from arc_runner.quant.model_transpiler import HardwareCompatibilityTranspiler
-
-        compatibility_transpiler = HardwareCompatibilityTranspiler(target_device=target_device)
-        compatibility_transpiler.transpile(
-            source_model_path=blob_path,
+        logger.info(f"Packaging Ollama GGUF blob for Intel {target_device} OpenVINO GenAI in {dest_dir}...")
+        package_gguf_for_openvino(
+            source_gguf_path=blob_path,
             output_dir=dest_dir,
             target_device=target_device,
-            precision="INT4_SYM" if target_device.upper() == "NPU" else precision,
+            precision=precision,
+            source_tag=f"{model_name}:{tag}",
         )
 
         return dest_dir

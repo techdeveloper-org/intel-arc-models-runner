@@ -1082,7 +1082,7 @@ function initOllamaStudio() {
 
             const outputDirInput = document.getElementById('convert-output-dir-input');
             const cleanName = (currentModelName || 'custom-model').replace(/[^a-zA-Z0-9_-]/g, '_');
-            const outputDir = (outputDirInput && outputDirInput.value.trim()) ? outputDirInput.value.trim() : `./models/${cleanName}-openvino`;
+            const outputDir = (outputDirInput && outputDirInput.value.trim()) ? outputDirInput.value.trim() : `${cleanName}-openvino`;
 
             btnConvertGguf.disabled = true;
             btnConvertGguf.textContent = 'Transpiling in Progress...';
@@ -1288,7 +1288,7 @@ function initOllamaStudio() {
             const cleanName = (currentModelName || 'custom-model').replace(/[^a-zA-Z0-9_-]/g, '_');
             const outputDirInput = document.getElementById('convert-output-dir-input');
             if (outputDirInput) {
-                outputDirInput.value = `./models/${cleanName}-openvino`;
+                outputDirInput.value = `${cleanName}-openvino`;
             }
 
             if (precisionSelect) {

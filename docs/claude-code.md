@@ -33,7 +33,7 @@ Still UNVERIFIED: that a model's `max_position_embeddings` is a length it handle
 
 ## 1. Start the server
 
-Pull a model once, then serve it (see the README for model names). `arc-runner pull` downloads from Hugging Face (internet needed) into `.\models` relative to the CURRENT directory, in a folder named after the alias. `arc-runner serve` also reads `.\models` of its current directory, so run both from the same folder, or pass `--dir D` to `pull` and `--model-dir D` to `serve`. `arc-runner models` lists what is installed.
+Pull a model once, then serve it (see the README for model names). `arc-runner pull` downloads from Hugging Face (and automatically falls back to `registry.ollama.ai` when an OpenVINO Hugging Face repository is unavailable, packaging it for Intel Arc OpenVINO) into the unified models directory (`~/.arc-runner/models`, or `ARC_RUNNER_MODELS_DIR` if set), in a folder named after the alias. `arc-runner convert`, `arc-runner models`, and `arc-runner serve` all use that same unified directory regardless of your current working directory (or pass `--dir D` to `pull` and `--model-dir D` to `serve`). `arc-runner models` lists what is installed.
 
 ```bash
 arc-runner pull llama-3.2-3b

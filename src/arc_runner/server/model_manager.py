@@ -18,6 +18,7 @@ from arc_runner.core.exceptions import (
     ModelNotFoundError,
 )
 from arc_runner.core.logging import get_logger
+from arc_runner.core.model_paths import ModelPathProvider
 from arc_runner.core.path_policy import allowed_roots, ensure_path_allowed, resolve_inside
 from arc_runner.engine.base import BaseEngine
 from arc_runner.engine.embedding_engine import EmbeddingEngine
@@ -32,18 +33,23 @@ logger = get_logger("server.model_manager")
 
 
 def _default_model_dir() -> Path:
-    """Find the repository's model store independently of the server CWD.
+    """Return the single canonical model storage directory independent of CWD."""
+    return ModelPathProvider.ensure_models_dir()
 
-    The installed console script may be launched from a shortcut or another
-    working directory. Prefer the project's local ``models`` directory when
-    present, while preserving the historical CWD-based fallback for installs.
+
+def _default_model_dirs() -> List[Path]:
+    """Build default model search directories with the unified path first.
+
+    Returns:
+        List[Path]: Unified directory from ModelPathProvider, followed by the
+            editable checkout's local ``models`` directory if it exists and differs.
     """
-    package_root = Path(__file__).resolve().parents[3]
-    project_models = package_root / "models"
-    cwd_models = Path.cwd() / "models"
-    if project_models.is_dir():
-        return project_models
-    return cwd_models
+    primary = _default_model_dir()
+    dirs: List[Path] = [primary]
+    package_models = (Path(__file__).resolve().parents[3] / "models").resolve()
+    if package_models.is_dir() and package_models != primary:
+        dirs.append(package_models)
+    return dirs
 
 
 class ModelManager:
@@ -67,7 +73,7 @@ class ModelManager:
         self._lock = threading.Lock()
         self._meta_lock = threading.Lock()
         self._max_loaded_models = max_loaded_models
-        defaults = model_dirs if model_dirs is not None else [_default_model_dir()]
+        defaults = model_dirs if model_dirs is not None else _default_model_dirs()
         self._model_dirs: List[Path] = [Path(d).resolve() for d in defaults]
         self._cache: OrderedDict[str, BaseEngine] = OrderedDict()
         self._embedding_cache: OrderedDict[str, EmbeddingEngine] = OrderedDict()
@@ -329,11 +335,13 @@ class ModelManager:
                 for item in base_dir.iterdir():
                     if item.is_dir() and item.name not in discovered_names:
                         xml_files = list(item.glob("*.xml"))
-                        if xml_files:
+                        gguf_files = list(item.glob("*.gguf"))
+                        if xml_files or gguf_files:
                             total_size = sum(f.stat().st_size for f in item.glob("*") if f.is_file())
                             mtime = datetime.fromtimestamp(item.stat().st_mtime, tz=timezone.utc).isoformat()
                             digest_hash = hashlib.sha256(item.name.encode("utf-8")).hexdigest()[:12]
                             discovered_names.add(item.name)
+                            model_fmt = "openvino" if xml_files else "openvino-gguf"
                             results.append({
                                 "name": item.name,
                                 "model": item.name,
@@ -343,10 +351,10 @@ class ModelManager:
                                 "path": str(item),
                                 "details": {
                                     "parent_model": "",
-                                    "format": "openvino",
+                                    "format": model_fmt,
                                     "family": "llama" if "llama" in item.name.lower() else "qwen" if "qwen" in item.name.lower() else "custom",
                                     "parameter_size": "3B" if "3b" in item.name.lower() else "1.5B" if "1.5b" in item.name.lower() else "7B" if "7b" in item.name.lower() else "unknown",
-                                    "quantization_level": "INT4" if "int4" in item.name.lower() else "INT8" if "int8" in item.name.lower() else "FP16",
+                                    "quantization_level": "INT4" if "int4" in item.name.lower() else "INT8" if "int8" in item.name.lower() else "GGUF" if gguf_files and not xml_files else "FP16",
                                 }
                             })
         return results

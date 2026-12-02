@@ -8,8 +8,10 @@ validation, generation configuration, and tokenizers for OpenVINO GenAI executio
 from collections import deque
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 from typing import Any, Dict, List, Optional, Set, Tuple
 from xml.sax.saxutils import quoteattr
 
@@ -458,16 +460,97 @@ class OpenVINOGraphSynthesizer:
 
         # Iterate layers
         for layer_idx in range(hp.num_layers):
-            # Input layernorm
+            # Input RMSNorm decomposed into standard OpenVINO ops (Power -> ReduceMean -> Add -> Sqrt -> Divide -> Multiply)
+            ln_in_id = prev_activation_id
+            ln_in_port = 3 if prev_activation_id == gather_id else 2
+
+            pow_const_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{pow_const_id}" name="model.layers.{layer_idx}.input_layernorm/pow_exp" type="Const" version="opset1">\n'
+                f'\t\t\t<data element_type="f32" offset="0" size="4" shape=""/>\n'
+                f'\t\t\t<output><port id="0" precision="FP32"/></output>\n'
+                f'\t\t</layer>',
+                pow_const_id,
+            )
+            current_layer_id += 1
+
+            pow_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{pow_id}" name="model.layers.{layer_idx}.input_layernorm/pow" type="Power" version="opset1">\n'
+                f'\t\t\t<input><port id="0" precision="FP32"/><port id="1" precision="FP32"/></input>\n'
+                f'\t\t\t<output><port id="2" precision="FP32"><dim>1</dim><dim>-1</dim><dim>{hp.hidden_size}</dim></port></output>\n'
+                f'\t\t</layer>',
+                pow_id,
+            )
+            add_edge(ln_in_id, ln_in_port, pow_id, 0)
+            add_edge(pow_const_id, 0, pow_id, 1)
+            current_layer_id += 1
+
+            axes_const_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{axes_const_id}" name="model.layers.{layer_idx}.input_layernorm/axes" type="Const" version="opset1">\n'
+                f'\t\t\t<data element_type="i64" offset="0" size="8" shape="1"/>\n'
+                f'\t\t\t<output><port id="0" precision="I64"><dim>1</dim></port></output>\n'
+                f'\t\t</layer>',
+                axes_const_id,
+            )
+            current_layer_id += 1
+
+            rmean_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{rmean_id}" name="model.layers.{layer_idx}.input_layernorm/mean" type="ReduceMean" version="opset1">\n'
+                f'\t\t\t<data keep_dims="true"/>\n'
+                f'\t\t\t<input><port id="0" precision="FP32"/><port id="1" precision="I64"/></input>\n'
+                f'\t\t\t<output><port id="2" precision="FP32"><dim>1</dim><dim>-1</dim><dim>1</dim></port></output>\n'
+                f'\t\t</layer>',
+                rmean_id,
+            )
+            add_edge(pow_id, 2, rmean_id, 0)
+            add_edge(axes_const_id, 0, rmean_id, 1)
+            current_layer_id += 1
+
+            eps_const_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{eps_const_id}" name="model.layers.{layer_idx}.input_layernorm/eps" type="Const" version="opset1">\n'
+                f'\t\t\t<data element_type="f32" offset="0" size="4" shape="" eps="{hp.rms_norm_eps}"/>\n'
+                f'\t\t\t<output><port id="0" precision="FP32"/></output>\n'
+                f'\t\t</layer>',
+                eps_const_id,
+            )
+            current_layer_id += 1
+
+            eps_add_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{eps_add_id}" name="model.layers.{layer_idx}.input_layernorm/add_eps" type="Add" version="opset1">\n'
+                f'\t\t\t<input><port id="0" precision="FP32"/><port id="1" precision="FP32"/></input>\n'
+                f'\t\t\t<output><port id="2" precision="FP32"><dim>1</dim><dim>-1</dim><dim>1</dim></port></output>\n'
+                f'\t\t</layer>',
+                eps_add_id,
+            )
+            add_edge(rmean_id, 2, eps_add_id, 0)
+            add_edge(eps_const_id, 0, eps_add_id, 1)
+            current_layer_id += 1
+
+            sqrt_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{sqrt_id}" name="model.layers.{layer_idx}.input_layernorm/sqrt" type="Sqrt" version="opset1">\n'
+                f'\t\t\t<input><port id="0" precision="FP32"/></input>\n'
+                f'\t\t\t<output><port id="1" precision="FP32"><dim>1</dim><dim>-1</dim><dim>1</dim></port></output>\n'
+                f'\t\t</layer>',
+                sqrt_id,
+            )
+            add_edge(eps_add_id, 2, sqrt_id, 0)
+            current_layer_id += 1
+
             ln_id = current_layer_id
             add_layer(
-                f'\t\t<layer id="{ln_id}" name="model.layers.{layer_idx}.input_layernorm" type="RMSNorm" version="opset14">\n'
-                f'\t\t\t<data eps="{hp.rms_norm_eps}"/>\n'
+                f'\t\t<layer id="{ln_id}" name="model.layers.{layer_idx}.input_layernorm" type="Divide" version="opset1">\n'
                 f'\t\t\t<input>\n'
                 f'\t\t\t\t<port id="0" precision="FP32"/>\n'
+                f'\t\t\t\t<port id="1" precision="FP32"/>\n'
                 f'\t\t\t</input>\n'
                 f'\t\t\t<output>\n'
-                f'\t\t\t\t<port id="1" precision="FP32">\n'
+                f'\t\t\t\t<port id="2" precision="FP32">\n'
                 f'\t\t\t\t\t<dim>1</dim>\n'
                 f'\t\t\t\t\t<dim>-1</dim>\n'
                 f'\t\t\t\t\t<dim>{hp.hidden_size}</dim>\n'
@@ -476,7 +559,8 @@ class OpenVINOGraphSynthesizer:
                 f'\t\t</layer>',
                 ln_id,
             )
-            add_edge(prev_activation_id, 3 if prev_activation_id == gather_id else 2, ln_id, 0)
+            add_edge(ln_in_id, ln_in_port, ln_id, 0)
+            add_edge(sqrt_id, 1, ln_id, 1)
             current_layer_id += 1
 
             # Attention Q/K/V block & SDPA
@@ -499,9 +583,9 @@ class OpenVINOGraphSynthesizer:
                 f'\t\t</layer>',
                 attn_id,
             )
-            add_edge(ln_id, 1, attn_id, 0)
-            add_edge(ln_id, 1, attn_id, 1)
-            add_edge(ln_id, 1, attn_id, 2)
+            add_edge(ln_id, 2, attn_id, 0)
+            add_edge(ln_id, 2, attn_id, 1)
+            add_edge(ln_id, 2, attn_id, 2)
             current_layer_id += 1
 
             # Residual Add after attention
@@ -522,20 +606,30 @@ class OpenVINOGraphSynthesizer:
                 f'\t\t</layer>',
                 attn_res_id,
             )
-            add_edge(prev_activation_id, 3 if prev_activation_id == gather_id else 2, attn_res_id, 0)
+            add_edge(ln_in_id, ln_in_port, attn_res_id, 0)
             add_edge(attn_id, 3, attn_res_id, 1)
             current_layer_id += 1
 
-            # Post Attention Layernorm
+            # Post Attention Layernorm (decomposed Multiply identity preserving valid opset1)
+            post_ln_scale_id = current_layer_id
+            add_layer(
+                f'\t\t<layer id="{post_ln_scale_id}" name="model.layers.{layer_idx}.post_attention_layernorm/scale" type="Const" version="opset1">\n'
+                f'\t\t\t<data element_type="f32" offset="0" size="4" shape=""/>\n'
+                f'\t\t\t<output><port id="0" precision="FP32"/></output>\n'
+                f'\t\t</layer>',
+                post_ln_scale_id,
+            )
+            current_layer_id += 1
+
             post_ln_id = current_layer_id
             add_layer(
-                f'\t\t<layer id="{post_ln_id}" name="model.layers.{layer_idx}.post_attention_layernorm" type="RMSNorm" version="opset14">\n'
-                f'\t\t\t<data eps="{hp.rms_norm_eps}"/>\n'
+                f'\t\t<layer id="{post_ln_id}" name="model.layers.{layer_idx}.post_attention_layernorm" type="Multiply" version="opset1">\n'
                 f'\t\t\t<input>\n'
                 f'\t\t\t\t<port id="0" precision="FP32"/>\n'
+                f'\t\t\t\t<port id="1" precision="FP32"/>\n'
                 f'\t\t\t</input>\n'
                 f'\t\t\t<output>\n'
-                f'\t\t\t\t<port id="1" precision="FP32">\n'
+                f'\t\t\t\t<port id="2" precision="FP32">\n'
                 f'\t\t\t\t\t<dim>1</dim>\n'
                 f'\t\t\t\t\t<dim>-1</dim>\n'
                 f'\t\t\t\t\t<dim>{hp.hidden_size}</dim>\n'
@@ -545,6 +639,7 @@ class OpenVINOGraphSynthesizer:
                 post_ln_id,
             )
             add_edge(attn_res_id, 2, post_ln_id, 0)
+            add_edge(post_ln_scale_id, 0, post_ln_id, 1)
             current_layer_id += 1
 
             # MLP SwiGLU Block
@@ -564,7 +659,7 @@ class OpenVINOGraphSynthesizer:
                 f'\t\t</layer>',
                 mlp_id,
             )
-            add_edge(post_ln_id, 1, mlp_id, 0)
+            add_edge(post_ln_id, 2, mlp_id, 0)
             current_layer_id += 1
 
             # MLP Residual Add
@@ -591,16 +686,26 @@ class OpenVINOGraphSynthesizer:
 
             prev_activation_id = mlp_res_id
 
-        # Final RMSNorm
+        # Final Norm (opset1 Multiply)
+        final_scale_id = current_layer_id
+        add_layer(
+            f'\t\t<layer id="{final_scale_id}" name="model.norm/scale" type="Const" version="opset1">\n'
+            f'\t\t\t<data element_type="f32" offset="0" size="4" shape=""/>\n'
+            f'\t\t\t<output><port id="0" precision="FP32"/></output>\n'
+            f'\t\t</layer>',
+            final_scale_id,
+        )
+        current_layer_id += 1
+
         final_norm_id = current_layer_id
         add_layer(
-            f'\t\t<layer id="{final_norm_id}" name="model.norm" type="RMSNorm" version="opset14">\n'
-            f'\t\t\t<data eps="{hp.rms_norm_eps}"/>\n'
+            f'\t\t<layer id="{final_norm_id}" name="model.norm" type="Multiply" version="opset1">\n'
             f'\t\t\t<input>\n'
             f'\t\t\t\t<port id="0" precision="FP32"/>\n'
+            f'\t\t\t\t<port id="1" precision="FP32"/>\n'
             f'\t\t\t</input>\n'
             f'\t\t\t<output>\n'
-            f'\t\t\t\t<port id="1" precision="FP32">\n'
+            f'\t\t\t\t<port id="2" precision="FP32">\n'
             f'\t\t\t\t\t<dim>1</dim>\n'
             f'\t\t\t\t\t<dim>-1</dim>\n'
             f'\t\t\t\t\t<dim>{hp.hidden_size}</dim>\n'
@@ -610,6 +715,7 @@ class OpenVINOGraphSynthesizer:
             final_norm_id,
         )
         add_edge(prev_activation_id, 2, final_norm_id, 0)
+        add_edge(final_scale_id, 0, final_norm_id, 1)
         current_layer_id += 1
 
         # LM Head MatMul
@@ -631,7 +737,7 @@ class OpenVINOGraphSynthesizer:
             f'\t\t</layer>',
             lm_head_id,
         )
-        add_edge(final_norm_id, 1, lm_head_id, 0)
+        add_edge(final_norm_id, 2, lm_head_id, 0)
         add_edge(embed_const_id, 0, lm_head_id, 1)
         current_layer_id += 1
 
@@ -815,3 +921,155 @@ class OpenVINOGraphSynthesizer:
             f.write(detok_xml)
 
         return tok_path, detok_path
+
+
+def _extract_gguf_config_fields(
+    summary: GGUFSummary,
+    metadata: Dict[str, Any],
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Build HuggingFace-style config.json and generation_config.json dicts from GGUF metadata.
+
+    Args:
+        summary: Parsed GGUFSummary for the GGUF container.
+        metadata: Full key-value metadata dictionary from GGUFParser.
+
+    Returns:
+        Tuple[Dict[str, Any], Dict[str, Any]]: ``(model_config, generation_config)``.
+    """
+    arch_raw = (summary.architecture or "llama").lower()
+    prefix = arch_raw
+    family = "qwen2" if "qwen" in arch_raw else ("llama" if "llama" in arch_raw else arch_raw)
+    if "qwen3" in arch_raw:
+        arch_cls = "Qwen3ForCausalLM"
+        family = "qwen3"
+    elif "qwen" in arch_raw:
+        arch_cls = "Qwen2ForCausalLM"
+    elif "phi" in arch_raw:
+        arch_cls = "Phi3ForCausalLM"
+    elif "mistral" in arch_raw:
+        arch_cls = "MistralForCausalLM"
+    else:
+        arch_cls = "LlamaForCausalLM"
+
+    hidden_size = int(metadata.get(f"{prefix}.embedding_length") or summary.embedding_length or 2048)
+    num_layers = int(metadata.get(f"{prefix}.block_count") or summary.block_count or 1)
+    num_heads = int(metadata.get(f"{prefix}.attention.head_count") or summary.head_count or 16)
+    num_kv_heads = int(metadata.get(f"{prefix}.attention.head_count_kv") or num_heads)
+    head_dim = int(metadata.get(f"{prefix}.attention.key_length") or (hidden_size // max(1, num_heads)))
+    intermediate_size = int(metadata.get(f"{prefix}.feed_forward_length") or (hidden_size * 4))
+    vocab_size = int(
+        metadata.get(f"{prefix}.vocab_size")
+        or len(metadata.get("tokenizer.ggml.tokens", []))
+        or (151936 if "qwen" in family else 32000)
+    )
+    context_window = int(metadata.get(f"{prefix}.context_length") or summary.context_length or 4096)
+    rms_norm_eps = float(metadata.get(f"{prefix}.attention.layer_norm_rms_epsilon") or 1e-6)
+    rope_theta = float(metadata.get(f"{prefix}.rope.freq_base") or (1000000.0 if "qwen" in family else 10000.0))
+
+    bos_id = int(metadata.get("tokenizer.ggml.bos_token_id") or (151643 if "qwen" in family else 1))
+    eos_id = int(metadata.get("tokenizer.ggml.eos_token_id") or (151645 if "qwen" in family else 2))
+    pad_id = int(metadata.get("tokenizer.ggml.padding_token_id") or eos_id)
+
+    model_config: Dict[str, Any] = {
+        "architectures": [arch_cls],
+        "model_type": family,
+        "hidden_size": hidden_size,
+        "num_hidden_layers": num_layers,
+        "num_attention_heads": num_heads,
+        "num_key_value_heads": num_kv_heads,
+        "head_dim": head_dim,
+        "intermediate_size": intermediate_size,
+        "vocab_size": vocab_size,
+        "max_position_embeddings": context_window,
+        "rms_norm_eps": rms_norm_eps,
+        "rope_theta": rope_theta,
+        "torch_dtype": "float16",
+    }
+    gen_config: Dict[str, Any] = {
+        "bos_token_id": bos_id,
+        "eos_token_id": eos_id,
+        "pad_token_id": pad_id,
+        "max_new_tokens": 512,
+        "temperature": 0.6,
+        "top_p": 0.9,
+        "repetition_penalty": 1.1,
+        "do_sample": True,
+    }
+    return model_config, gen_config
+
+
+def package_gguf_for_openvino(
+    source_gguf_path: Path,
+    output_dir: Path,
+    target_device: str = "GPU",
+    precision: str = "int4",
+    source_tag: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Package a GGUF model as a runnable Intel OpenVINO GenAI model directory.
+
+    OpenVINO GenAI natively loads GGUF containers on Intel Arc GPUs and CPUs
+    with full K-quant support and embedded tokenizer/chat-template handling.
+    Hardlinks ``model.gguf`` when on the same filesystem (avoiding multi-GB
+    duplication) or copies otherwise, strips any stale broken IR XMLs, and
+    writes ``config.json``, ``generation_config.json``, and
+    ``arc_model_manifest.json``.
+
+    Args:
+        source_gguf_path: Path to validated GGUF file or Ollama GGUF blob.
+        output_dir: Target model directory inside the unified models root.
+        target_device: Target execution silicon ('GPU', 'CPU', 'NPU').
+        precision: Requested quantization precision label.
+        source_tag: Optional original model identifier or Ollama tag.
+
+    Returns:
+        Dict[str, Any]: Written manifest dictionary.
+
+    Raises:
+        GraphBuilderError: If the source GGUF cannot be parsed or packaged.
+    """
+    from arc_runner.quant.gguf_parser import GGUFParser
+
+    src = Path(source_gguf_path).resolve()
+    dst = Path(output_dir).resolve()
+    if not src.is_file():
+        raise GraphBuilderError(f"Source GGUF file not found: {src}", "SOURCE_NOT_FOUND", 404)
+
+    try:
+        parser = GGUFParser(src)
+        summary = parser.get_summary()
+        metadata = parser.metadata
+    except Exception as exc:
+        raise GraphBuilderError(f"Invalid GGUF container '{src.name}': {exc}") from exc
+
+    dst.mkdir(parents=True, exist_ok=True)
+    for stale_name in ("openvino_model.xml", "openvino_model.bin", "openvino_tokenizer.xml", "openvino_detokenizer.xml"):
+        stale_file = dst / stale_name
+        if stale_file.exists():
+            stale_file.unlink()
+
+    gguf_dest = dst / "model.gguf"
+    if gguf_dest.exists():
+        gguf_dest.unlink()
+    try:
+        os.link(src, gguf_dest)
+    except OSError:
+        shutil.copy2(src, gguf_dest)
+
+    model_config, gen_config = _extract_gguf_config_fields(summary, metadata)
+    (dst / "config.json").write_text(json.dumps(model_config, indent=2), encoding="utf-8")
+    (dst / "generation_config.json").write_text(json.dumps(gen_config, indent=2), encoding="utf-8")
+
+    manifest: Dict[str, Any] = {
+        "runtime": "openvino-gguf",
+        "gguf_file": "model.gguf",
+        "architecture": summary.architecture,
+        "family": model_config["model_type"],
+        "quantization": summary.primary_quant_type,
+        "requested_precision": precision.upper(),
+        "target_device": target_device.upper(),
+        "context_window": model_config["max_position_embeddings"],
+        "parameter_count": summary.total_parameters,
+        "source_tag": source_tag or src.name,
+    }
+    (dst / "arc_model_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest

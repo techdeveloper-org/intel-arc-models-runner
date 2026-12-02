@@ -22,6 +22,8 @@ class CuratedModelInfo(BaseModel):
     context_window: int = Field(description="Maximum native context window tokens")
     model_type: str = Field(default="llm", description="Model modality: 'llm', 'embedding', 'vision', 'stt', 'tts', 'image_gen', 'video_gen'")
     sha256_checksum: str | None = Field(default=None, description="Published reference checksum")
+    ollama_tag: str | None = Field(default=None, description="Fallback Ollama library tag when OpenVINO HF repo is unavailable")
+    fallback_repo_id: str | None = Field(default=None, description="Optional fallback Hugging Face repository identifier")
 
     @property
     def model_id(self) -> str:
@@ -43,6 +45,8 @@ class ModelRegistry:
             target_device="GPU",
             size_bytes=1820000000,
             context_window=131072,
+            ollama_tag="llama3.2:3b",
+            fallback_repo_id="EmbeddedLLM/Llama-3.2-3B-Instruct-int4-sym-ov",
         ),
         "llama-3.2-1b": CuratedModelInfo(
             alias="llama-3.2-1b",
@@ -54,6 +58,8 @@ class ModelRegistry:
             target_device="NPU",
             size_bytes=740000000,
             context_window=131072,
+            ollama_tag="llama3.2:1b",
+            fallback_repo_id="EmbeddedLLM/Llama-3.2-1B-Instruct-int4-sym-ov",
         ),
         "qwen-2.5-3b": CuratedModelInfo(
             alias="qwen-2.5-3b",
@@ -65,6 +71,8 @@ class ModelRegistry:
             target_device="GPU",
             size_bytes=1910000000,
             context_window=32768,
+            ollama_tag="qwen2.5:3b",
+            fallback_repo_id="EmbeddedLLM/Qwen2.5-3B-Instruct-int4-sym-ov",
         ),
         "qwen-2.5-1.5b": CuratedModelInfo(
             alias="qwen-2.5-1.5b",
@@ -76,6 +84,7 @@ class ModelRegistry:
             target_device="NPU",
             size_bytes=940000000,
             context_window=32768,
+            ollama_tag="qwen2.5:1.5b",
         ),
         "qwen-2.5-7b": CuratedModelInfo(
             alias="qwen-2.5-7b",
@@ -87,6 +96,7 @@ class ModelRegistry:
             target_device="GPU",
             size_bytes=4420000000,
             context_window=32768,
+            ollama_tag="qwen2.5:7b",
         ),
         "phi-3.5-mini": CuratedModelInfo(
             alias="phi-3.5-mini",
@@ -98,6 +108,7 @@ class ModelRegistry:
             target_device="GPU",
             size_bytes=2210000000,
             context_window=131072,
+            ollama_tag="phi3.5:3.8b",
         ),
         "deepseek-r1-1.5b": CuratedModelInfo(
             alias="deepseek-r1-1.5b",
@@ -109,6 +120,91 @@ class ModelRegistry:
             target_device="HYBRID",
             size_bytes=1120000000,
             context_window=32768,
+            ollama_tag="deepseek-r1:1.5b",
+        ),
+        "qwen3-0.6b": CuratedModelInfo(
+            alias="qwen3-0.6b",
+            repo_id="OpenVINO/Qwen3-0.6B-int4-ov",
+            parameter_size="0.6B",
+            quantization="INT4 (Symmetric, Group 128)",
+            family="qwen",
+            description="Ultra-compact Qwen3 0.6B model ideal for NPU draft and low-latency local inference",
+            target_device="NPU",
+            size_bytes=450000000,
+            context_window=40960,
+            ollama_tag="qwen3:0.6b",
+        ),
+        "qwen3-1.7b": CuratedModelInfo(
+            alias="qwen3-1.7b",
+            repo_id="OpenVINO/Qwen3-1.7B-int4-ov",
+            parameter_size="1.7B",
+            quantization="INT4 (Symmetric, Group 128)",
+            family="qwen",
+            description="Qwen3 1.7B reasoning & coding model optimized for Intel Arc iGPU and NPU",
+            target_device="HYBRID",
+            size_bytes=1100000000,
+            context_window=40960,
+            ollama_tag="qwen3:1.7b",
+        ),
+        "qwen3-4b": CuratedModelInfo(
+            alias="qwen3-4b",
+            repo_id="OpenVINO/Qwen3-4B-int4-ov",
+            parameter_size="4.0B",
+            quantization="INT4 (Symmetric, Group 128)",
+            family="qwen",
+            description="Qwen3 4B high-capability coding and agentic reasoning model for Intel Arc GPUs",
+            target_device="GPU",
+            size_bytes=2500000000,
+            context_window=40960,
+            ollama_tag="qwen3:4b",
+        ),
+        "qwen3-8b": CuratedModelInfo(
+            alias="qwen3-8b",
+            repo_id="OpenVINO/Qwen3-8B-int4-ov",
+            parameter_size="8.2B",
+            quantization="INT4 (Symmetric, Group 128)",
+            family="qwen",
+            description="Qwen3 8B flagship local coding & tool-calling model for Intel Arc GPUs",
+            target_device="GPU",
+            size_bytes=4800000000,
+            context_window=40960,
+            ollama_tag="qwen3:8b",
+        ),
+        "qwen-2.5-coder-1.5b": CuratedModelInfo(
+            alias="qwen-2.5-coder-1.5b",
+            repo_id="OpenVINO/Qwen2.5-Coder-1.5B-Instruct-int4-ov",
+            parameter_size="1.54B",
+            quantization="INT4 (Symmetric, Group 128)",
+            family="qwen",
+            description="Qwen 2.5 Coder 1.5B Instruct specialized for code completion on Intel Arc",
+            target_device="GPU",
+            size_bytes=950000000,
+            context_window=32768,
+            ollama_tag="qwen2.5-coder:1.5b",
+        ),
+        "qwen-2.5-coder-3b": CuratedModelInfo(
+            alias="qwen-2.5-coder-3b",
+            repo_id="OpenVINO/Qwen2.5-Coder-3B-Instruct-int4-ov",
+            parameter_size="3.09B",
+            quantization="INT4 (Symmetric, Group 128)",
+            family="qwen",
+            description="Qwen 2.5 Coder 3B Instruct specialized for software engineering & Claude Code workflows",
+            target_device="GPU",
+            size_bytes=1910000000,
+            context_window=32768,
+            ollama_tag="qwen2.5-coder:3b",
+        ),
+        "qwen-2.5-coder-7b": CuratedModelInfo(
+            alias="qwen-2.5-coder-7b",
+            repo_id="OpenVINO/Qwen2.5-Coder-7B-Instruct-int4-ov",
+            parameter_size="7.61B",
+            quantization="INT4 (Symmetric, Group 128)",
+            family="qwen",
+            description="Qwen 2.5 Coder 7B Instruct for complex coding & tool calling on Intel Arc GPUs",
+            target_device="GPU",
+            size_bytes=4420000000,
+            context_window=32768,
+            ollama_tag="qwen2.5-coder:7b",
         ),
         "nomic-embed-text": CuratedModelInfo(
             alias="nomic-embed-text",
@@ -142,6 +238,7 @@ class ModelRegistry:
             target_device="NPU",
             size_bytes=45000000,
             context_window=512,
+            fallback_repo_id="llmware/all-mini-lm-l6-v2-ov",
         ),
         "llama-3.2-11b-vision": CuratedModelInfo(
             alias="llama-3.2-11b-vision",

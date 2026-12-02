@@ -17,7 +17,8 @@ from pydantic import BaseModel
 
 from arc_runner.core.exceptions import EngineUnavailableError, GGUFParseError, InvalidGGUFError
 from arc_runner.core.logging import get_logger
-from arc_runner.core.path_policy import allowed_roots, ensure_path_allowed
+from arc_runner.core.model_paths import ModelPathProvider
+from arc_runner.core.path_policy import allowed_roots, ensure_path_allowed, resolve_inside
 from arc_runner.engine.aot_cache import AOTCompilationManager
 from arc_runner.engine.embedding_engine import EmbeddingEngine
 from arc_runner.hub.ollama_importer import OllamaImporter
@@ -42,11 +43,11 @@ def _models_dirs(request: Request) -> list:
         request: Active request.
 
     Returns:
-        list: Model directories, defaulting to ./models.
+        list: Model directories, defaulting to ModelPathProvider.ensure_models_dir().
     """
     manager = getattr(request.app.state, "model_manager", None)
     dirs = list(getattr(manager, "model_dirs", []) or [])
-    return dirs or [Path("models")]
+    return dirs or [ModelPathProvider.ensure_models_dir()]
 
 
 def _path_roots(request: Request) -> list:
@@ -298,6 +299,27 @@ async def compile_aot(payload: AOTCompileRequest, request: Request) -> dict[str,
         raise hidden_error("aot compilation failed", e, "AOT compilation failed", model=payload.model_id) from e
 
 
+def _resolve_ui_convert_output(output_dir: str, request: Request) -> Path:
+    """Resolve conversion output directory into an allowed models root.
+
+    Bare model names (without path separators) are placed directly inside the
+    primary unified models directory. Full/relative paths must lie under an
+    allowed models root.
+
+    Args:
+        output_dir: Requested output directory path or model name.
+        request: Active HTTP request.
+
+    Returns:
+        Path: Resolved, policy-checked output directory path.
+    """
+    roots = _models_dirs(request)
+    cleaned = (output_dir or "").strip()
+    if "/" not in cleaned and "\\" not in cleaned and not Path(cleaned).is_absolute():
+        return resolve_inside(roots[0], cleaned or "converted-model")
+    return ensure_path_allowed(cleaned, roots)
+
+
 @router.post("/api/gguf/convert")
 async def convert_gguf(payload: ConvertRequest, request: Request) -> dict[str, Any]:
     """Transpile a local GGUF container into OpenVINO IR format.
@@ -309,12 +331,12 @@ async def convert_gguf(payload: ConvertRequest, request: Request) -> dict[str, A
         Dictionary summarizing transpilation metadata and output artifacts.
     """
     input_path = ensure_path_allowed(payload.path, _path_roots(request))
-    ensure_path_allowed(payload.output_dir, _models_dirs(request))
+    resolved_out = _resolve_ui_convert_output(payload.output_dir, request)
     if not input_path.exists():
         raise HTTPException(status_code=404, detail="GGUF container not found")
 
     try:
-        transpiler = GGUFTranspiler(str(input_path), payload.output_dir)
+        transpiler = GGUFTranspiler(str(input_path), str(resolved_out))
         res = transpiler.transpile(precision=payload.precision, target_device=payload.device)
         return {
             "model_name": res.model_name,
@@ -351,7 +373,7 @@ async def convert_gguf_stream(
         'log', 'complete', and 'error' SSE frames.
     """
     resolved_path = ensure_path_allowed(path, _path_roots(request))
-    resolved_out = ensure_path_allowed(output_dir, _models_dirs(request))
+    resolved_out = _resolve_ui_convert_output(output_dir, request)
 
     async def sse_event_generator():
 

@@ -309,6 +309,9 @@ class OllamaRegistryClient:
 
         if target_path.exists() and self.verify_blob_checksum(target_path, digest):
             logger.debug(f"Layer blob {digest} already exists and is verified in cache.")
+            if progress_callback:
+                cached_size = target_path.stat().st_size
+                progress_callback(cached_size, cached_size)
             return target_path
 
         token = self.get_bearer_token(namespace, model)

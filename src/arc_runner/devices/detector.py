@@ -30,7 +30,15 @@ class DeviceDetector:
             sysman_client: Optional Level Zero Sysman client instance.
         """
         initialize_driver_environment()
-        self._sysman = sysman_client or LevelZeroSysman()
+        # Defer LevelZeroSysman initialization so zeInit does not deadlock ov.Core() on Windows.
+        self._sysman: Optional[LevelZeroSysman] = sysman_client
+
+    @property
+    def sysman(self) -> LevelZeroSysman:
+        """Lazily initialize and return the LevelZeroSysman telemetry client."""
+        if self._sysman is None:
+            self._sysman = LevelZeroSysman()
+        return self._sysman
 
     def _classify_gpu_architecture(self, full_name: str) -> DeviceArchitecture:
         """Map GPU commercial name to its microarchitectural family.

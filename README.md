@@ -232,8 +232,7 @@ does not mean the Ollama application is the model runtime here. This project
 does not currently provide an interactive `arc-runner run <model>` terminal
 chat command. Use its browser chat UI or send requests to its API.
 
-Pull a model, then start the server from the same working directory (the
-default model folder is `./models`):
+Pull a model, then start the server from any working directory (models are stored in the unified directory `~/.arc-runner/models`, overridable via `ARC_RUNNER_MODELS_DIR`; if an OpenVINO Hugging Face repository is unavailable, `pull` falls back automatically to `registry.ollama.ai` and packages the model for Intel OpenVINO):
 
 ```bash
 arc-runner pull llama-3.2-3b

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from arc_runner.core.exceptions import ArcRunnerError
 from arc_runner.core.logging import get_logger
+from arc_runner.core.model_paths import ModelPathProvider
 
 logger = get_logger("hub.downloader")
 
@@ -38,9 +39,14 @@ class ModelDownloader:
         """Initialize the model downloader with optional base cache directory.
 
         Args:
-            cache_dir: Optional root path for storing downloaded models.
+            cache_dir: Optional root path for storing downloaded models. Defaults to
+                the unified directory from ModelPathProvider.get_default_models_dir().
         """
-        self._cache_dir = Path(cache_dir).resolve() if cache_dir else Path("models").resolve()
+        self._cache_dir = (
+            Path(cache_dir).resolve()
+            if cache_dir
+            else ModelPathProvider.get_default_models_dir()
+        )
 
     def _get_dir_size(self, path: Path) -> int:
         """Compute the total byte size of all files contained inside path.

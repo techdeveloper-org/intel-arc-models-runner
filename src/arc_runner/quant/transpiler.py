@@ -20,6 +20,7 @@ import numpy as np
 
 from arc_runner.core.exceptions import ArcRunnerError
 from arc_runner.core.logging import get_logger
+from arc_runner.quant.gguf_dequant import ggml_tensor_nbytes
 from arc_runner.quant.gguf_parser import GGUFParser
 from arc_runner.quant.models import GGMLType, GGUFSummary
 
@@ -265,15 +266,7 @@ class GGUFTranspiler:
         total_binary_bytes = 0
         for tensor in tensors:
             dims = tensor.dimensions if tensor.dimensions else [1]
-            data_size = math.prod(dims)
-            if tensor.tensor_type == GGMLType.F32:
-                b_count = data_size * 4
-            elif tensor.tensor_type == GGMLType.F16:
-                b_count = data_size * 2
-            elif tensor.tensor_type == GGMLType.Q4_0:
-                b_count = (data_size // 32) * 18
-            else:
-                b_count = data_size
+            b_count = ggml_tensor_nbytes(int(tensor.tensor_type), dims)
             pad = (32 - (b_count % 32)) % 32
             tensor_byte_counts.append(b_count)
             total_binary_bytes += (b_count + pad)
@@ -289,12 +282,13 @@ class GGUFTranspiler:
         alpha = 0.85
         total_tensors = len(tensors)
         tensor_layout: List[Tuple[int, int]] = []
+        data_base_offset = parser.data_offset
 
         with open(self._input_path, "rb") as gguf_file, open(bin_path, "wb") as out_bin:
             for idx, (tensor, byte_count) in enumerate(zip(tensors, tensor_byte_counts), start=1):
                 t_tensor_start = time.perf_counter()
                 bin_offset_start = cumulative_bytes_written
-                gguf_file.seek(tensor.offset)
+                gguf_file.seek(data_base_offset + tensor.offset)
                 raw_bytes = gguf_file.read(byte_count)
                 if len(raw_bytes) != byte_count:
                     raise TranspilationError(
@@ -393,6 +387,19 @@ class GGUFTranspiler:
                 "sha256": hasher.hexdigest(),
             }
             config_path.write_text(json.dumps(config_data, indent=2), encoding="utf-8")
+
+        if graph_synthesized and summary.block_count > 0 and summary.embedding_length > 0 and target_device.upper() != "NPU":
+            try:
+                from arc_runner.quant.graph_builder import package_gguf_for_openvino
+
+                package_gguf_for_openvino(
+                    source_gguf_path=self._input_path,
+                    output_dir=self._output_dir,
+                    target_device=target_device,
+                    precision=precision,
+                )
+            except Exception as pkg_exc:
+                logger.warning(f"Native GGUF packaging skipped during IR transpile: {pkg_exc}")
 
         t_elapsed = (time.perf_counter() - t_start) * 1000.0
         final_sha256 = hasher.hexdigest()

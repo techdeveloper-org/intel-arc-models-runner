@@ -7,6 +7,7 @@ Producer-Consumer streaming bridge.
 
 import errno
 import hashlib
+import json
 import os
 import queue
 import re
@@ -132,6 +133,66 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         """
         return self._device
 
+    @staticmethod
+    def _resolve_pipeline_target(resolved_path: Path, normalized_device: str) -> str:
+        """Resolve whether LLMPipeline should load an OpenVINO IR directory or a native GGUF file.
+
+        Args:
+            resolved_path: Validated directory or file path on disk.
+            normalized_device: Normalized target device string ('GPU', 'NPU', 'CPU').
+
+        Returns:
+            str: Filesystem path passed to ``openvino_genai.LLMPipeline``.
+
+        Raises:
+            ModelLoadError: If a GGUF-only model is requested on NPU or manifest points to a missing file.
+        """
+        if resolved_path.is_file():
+            if normalized_device.startswith("NPU") and resolved_path.suffix.lower() == ".gguf":
+                raise ModelLoadError(
+                    "Native GGUF models are supported on GPU and CPU only; NPU requires static-shape OpenVINO IR.",
+                    str(resolved_path),
+                    normalized_device,
+                )
+            return str(resolved_path)
+
+        manifest_path = resolved_path / "arc_model_manifest.json"
+        if manifest_path.is_file():
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if manifest.get("runtime") == "openvino-gguf" and manifest.get("gguf_file"):
+                    gguf_target = (resolved_path / str(manifest["gguf_file"])).resolve()
+                    if resolved_path not in gguf_target.parents or not gguf_target.is_file():
+                        raise ModelLoadError(
+                            f"Manifest references missing GGUF file '{manifest['gguf_file']}'",
+                            str(resolved_path),
+                            normalized_device,
+                        )
+                    if normalized_device.startswith("NPU"):
+                        raise ModelLoadError(
+                            "Native GGUF models are supported on GPU and CPU only; NPU requires static-shape OpenVINO IR.",
+                            str(resolved_path),
+                            normalized_device,
+                        )
+                    return str(gguf_target)
+            except ModelLoadError:
+                raise
+            except Exception:
+                pass
+
+        xml_files = list(resolved_path.glob("*.xml"))
+        gguf_files = sorted(resolved_path.glob("*.gguf"))
+        if not xml_files and gguf_files:
+            if normalized_device.startswith("NPU"):
+                raise ModelLoadError(
+                    "Native GGUF models are supported on GPU and CPU only; NPU requires static-shape OpenVINO IR.",
+                    str(resolved_path),
+                    normalized_device,
+                )
+            return str(gguf_files[0])
+
+        return str(resolved_path)
+
     def load_model(
         self,
         model_path: Union[str, Path],
@@ -141,7 +202,7 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         """Load and compile model weights on the designated accelerator silicon.
 
         Args:
-            model_path: Path to the directory containing OpenVINO IR files.
+            model_path: Path to the directory containing OpenVINO IR or GGUF files.
             device: Target hardware device string (e.g., 'GPU', 'NPU', 'CPU').
             **kwargs: Additional properties passed to openvino_genai.LLMPipeline.
 
@@ -151,13 +212,16 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
             ModelLoadError: If OpenVINO compiler or device driver fails.
         """
         resolved_path = Path(model_path).resolve()
-        if not resolved_path.exists() or not resolved_path.is_dir():
+        if not resolved_path.exists():
+            raise ModelNotFoundError(str(model_path), str(resolved_path))
+        if not resolved_path.is_dir() and resolved_path.suffix.lower() != ".gguf":
             raise ModelNotFoundError(str(model_path), str(resolved_path))
 
         normalized_device = device.strip().upper()
         if not any(normalized_device.startswith(prefix) for prefix in self.VALID_DEVICE_PREFIXES):
             raise DeviceNotFoundError(device, list(self.VALID_DEVICE_PREFIXES))
 
+        pipeline_target = self._resolve_pipeline_target(resolved_path, normalized_device)
         device_props = self._build_ov_properties(normalized_device, dict(kwargs))
 
         cache_dir = device_props.get("CACHE_DIR")
@@ -166,7 +230,7 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         warmup_on = self._warmup_on_load_enabled()
         try:
             import openvino_genai as ov_genai
-            self._pipeline = ov_genai.LLMPipeline(str(resolved_path), normalized_device, **device_props)
+            self._pipeline = ov_genai.LLMPipeline(pipeline_target, normalized_device, **device_props)
             self._is_loaded = True
             self._model_path = str(resolved_path)
             self._device = normalized_device
