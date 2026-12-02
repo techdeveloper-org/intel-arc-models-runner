@@ -11,11 +11,13 @@ import pytest
 from tests.test_nonllm_runners import _EmbedEngine, _ImageEngine, _LlmEngine, _SttEngine, _TtsEngine, _VideoEngine, _VlmEngine
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+LIVE_DIR = REPO_ROOT / "scripts" / "live"
+RETIRED_DIRS = (REPO_ROOT / "scratch", REPO_ROOT / "scripts" / "live")
 
 
 def _script(name: str) -> ModuleType:
-    """Import scratch/<name>.py as a module."""
-    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scratch" / f"{name}.py")
+    """Import scripts/live/<name>.py as a module."""
+    spec = importlib.util.spec_from_file_location(name, LIVE_DIR / f"{name}.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -187,9 +189,9 @@ def test_vlm_test_image_is_a_png_of_the_requested_size() -> None:
 
 def test_removed_fixture_script_and_legacy_result_files_stay_removed() -> None:
     """The fixed-timing audit script and the result files holding formula numbers must not return."""
-    scratch = REPO_ROOT / "scratch"
     for name in ("run_full_catalog_benchmark_audit.py", "full_catalog_benchmark_results.json", "live_physical_video_benchmark_results.json", "live_physical_image_benchmark_results.json", "live_physical_audio_benchmark_results.json", "live_physical_benchmark_results.json"):
-        assert not (scratch / name).exists(), name
+        for directory in RETIRED_DIRS:
+            assert not (directory / name).exists(), f"{directory.name}/{name}"
 
 
 def test_vlm_collect_samples_interleave_option_loads_both_engines_and_alternates(tmp_path: Path) -> None:
@@ -233,7 +235,7 @@ def test_audio_collect_samples_converged_warmup_option_extends_steady_state(tmp_
 @pytest.mark.parametrize("name", ["run_live_audio_benchmarks", "run_live_vlm_benchmarks", "run_live_image_benchmarks", "run_live_video_benchmarks", "run_live_sequential_model_benchmarks"])
 def test_every_live_script_exposes_the_shared_protocol_options_and_records_preconditions(name: str) -> None:
     """The scripts call the shared pre-check and write the harness blocks into the result file."""
-    source = (REPO_ROOT / "scratch" / f"{name}.py").read_text(encoding="utf-8")
+    source = (LIVE_DIR / f"{name}.py").read_text(encoding="utf-8")
     for needle in ("add_harness_args(parser)", "config_from_args(args)", "begin_run(", "finish_run("):
         assert needle in source, f"{name} lacks {needle}"
 
@@ -241,7 +243,7 @@ def test_every_live_script_exposes_the_shared_protocol_options_and_records_preco
 @pytest.mark.parametrize("script", ["run_live_audio_benchmarks", "run_live_image_benchmarks", "run_live_sequential_model_benchmarks", "run_live_video_benchmarks", "run_live_vlm_benchmarks"])
 def test_live_scripts_expose_delete_after_and_keep_flags(script: str) -> None:
     """Every live runner imports the shared retention helpers and no longer deletes unconditionally."""
-    text = (REPO_ROOT / "scratch" / f"{script}.py").read_text(encoding="utf-8")
+    text = (LIVE_DIR / f"{script}.py").read_text(encoding="utf-8")
     assert "add_keep_args(parser)" in text
     assert "reclaim_model_dir(args.delete_after" in text
     assert "shutil.rmtree(model_dir" not in text

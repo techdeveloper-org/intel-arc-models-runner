@@ -25,7 +25,7 @@ Tokens are counted with the model's tokenizer, never by splitting words.
 
 ## Protocol (all systems)
 
-Each step says whether code enforces it. "Implemented" means the shared harness (`arc_runner.benchmark.harness_common`, `workloads`, `nonllm`, `stats`) does it and the live scripts under `scratch/run_live_*` call it; anything else is a stated manual requirement or not done.
+Each step says whether code enforces it. "Implemented" means the shared harness (`arc_runner.benchmark.harness_common`, `workloads`, `nonllm`, `stats`) does it and the live scripts under `scripts/live/run_live_*` call it; anything else is a stated manual requirement or not done.
 
 1. Environment is recorded in the result file: OS, Python, git SHA, hardware description, OpenVINO GenAI version, AC power, and the pre-run check results (implemented; `environment.on_ac_power`, `environment.preconditions`). The Ollama version is recorded only when a script passes it. Driver versions are not collected: `driver_versions` is an empty object today.
 2. Preconditions (implemented in `check_preconditions`, run once per script run before the first measurement; the 30 s idle window is `--idle-window-s`):

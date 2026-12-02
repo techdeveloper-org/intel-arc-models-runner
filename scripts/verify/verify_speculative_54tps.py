@@ -97,7 +97,7 @@ def run_physical_verification() -> None:
             "ttft_ms": telem.ttft_ms,
         })
 
-    out_file = Path("scratch/physical_speculative_verification_results.json")
+    out_file = Path("docs/benchmarks/results/legacy/physical_speculative_verification_results.json")
     out_file.write_text(json.dumps(results, indent=2), encoding="utf-8")
     logger.info("Recorded physical verification results to %s", out_file)
 

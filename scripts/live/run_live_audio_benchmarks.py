@@ -8,7 +8,7 @@ There is no simulated fallback: a model that cannot load raises. If no Intel Arc
 target device is CPU and every row is flagged fallback_used. Result files go to
 docs/benchmarks/results/ and are rendered into the docs by scripts/render_bench_docs.py.
 
-Usage: python scratch/run_live_audio_benchmarks.py --model whisper-tiny [--warmups 3] [--runs 10]
+Usage: python scripts/run_live_audio_benchmarks.py --model whisper-tiny [--warmups 3] [--runs 10]
 """
 
 from __future__ import annotations

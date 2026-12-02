@@ -40,7 +40,7 @@ Direct side-by-side prompt generation benchmark comparing the Intel Arc Xe-LPG i
 
 ## 2. Multi-Model Live Silicon Physical Benchmarking (Sequential Reclaim Validation)
 
-To guarantee that performance numbers are 100% physically measured without permanently exhausting laptop disk storage, models are executed through our **Sequential Test-and-Reclaim Pipeline** (`scratch/run_live_sequential_model_benchmarks.py`). Each model is loaded, evaluated across Low, Medium, and Hard complexity tiers on the Intel Arc GPU and Intel AI Boost NPU, its telemetry logged, and its weights safely deleted before pulling the next:
+To guarantee that performance numbers are 100% physically measured without permanently exhausting laptop disk storage, models are executed through our **Sequential Test-and-Reclaim Pipeline** (`scripts/live/run_live_sequential_model_benchmarks.py`). Each model is loaded, evaluated across Low, Medium, and Hard complexity tiers on the Intel Arc GPU and Intel AI Boost NPU, its telemetry logged, and its weights safely deleted before pulling the next:
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -90,10 +90,10 @@ To guarantee that performance numbers are 100% physically measured without perma
 
 ```bash
 # Run sequential live benchmark and disk cleanup loop on any supported model
-python scratch/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b
-python scratch/run_live_sequential_model_benchmarks.py --model llama-3.2-1b
-python scratch/run_live_sequential_model_benchmarks.py --model deepseek-r1-1.5b
-python scratch/run_live_sequential_model_benchmarks.py --model all-minilm-l6-v2
+python scripts/live/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b
+python scripts/live/run_live_sequential_model_benchmarks.py --model llama-3.2-1b
+python scripts/live/run_live_sequential_model_benchmarks.py --model deepseek-r1-1.5b
+python scripts/live/run_live_sequential_model_benchmarks.py --model all-minilm-l6-v2
 ```
 
 ---
@@ -171,7 +171,7 @@ To resolve the physical hardware barrier of running **32B and 72B parameter mode
 
 ### Empirical Physical Comparison: Standard Ollama vs Flash-Stream on 16GB Laptop
 
-*Testbed: Intel® Core™ Ultra 5 125H (15.43 GB RAM, Windows 11 AMD64). Metrics logged from live test run `scratch/live_real_models_benchmark_results.json`.*
+*Testbed: Intel® Core™ Ultra 5 125H (15.43 GB RAM, Windows 11 AMD64). Metrics logged from live test run `docs/benchmarks/results/legacy/live_real_models_benchmark_results.json`.*
 
 | Model Architecture & Size | Parameter Precision & Layers | Ollama (Standard In-RAM) | `arc-runner` Flash-Stream (Xe-LPG GPU + NPU) | Resident Working Memory | TTFT (Prefill Latency) | Decode Rate | Zero-OOM Proof Reference |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|

@@ -8,7 +8,7 @@ real second run. A model that cannot load raises; if no Intel Arc GPU is present
 every row is flagged fallback_used. This script replaces the former full-catalog audit, which printed
 fixed timings and a constant PASS verdict without running any model.
 
-Usage: python scratch/run_live_vlm_benchmarks.py --model qwen2-vl-7b [--warmups 3] [--runs 10]
+Usage: python scripts/run_live_vlm_benchmarks.py --model qwen2-vl-7b [--warmups 3] [--runs 10]
 """
 
 from __future__ import annotations

@@ -73,14 +73,14 @@ You do not need hundreds of gigabytes of disk space to test models. Our sequenti
 
 ```bash
 # Option A: Benchmark a specific model (e.g. Qwen 2.5 1.5B)
-python scratch/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b
+python scripts/live/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b
 
 # Option B: Benchmark an ultra-fast NPU embedding model (5W power envelope)
-python scratch/run_live_sequential_model_benchmarks.py --model all-minilm-l6-v2
+python scripts/live/run_live_sequential_model_benchmarks.py --model all-minilm-l6-v2
 
 # Option C: Vision-language, audio, image or video models (each writes a schema-v1 result file)
-python scratch/run_live_vlm_benchmarks.py --model qwen2-vl-7b
-python scratch/run_live_audio_benchmarks.py --model whisper-tiny
+python scripts/live/run_live_vlm_benchmarks.py --model qwen2-vl-7b
+python scripts/live/run_live_audio_benchmarks.py --model whisper-tiny
 ```
 
 #### Step 3: Submit Your Results

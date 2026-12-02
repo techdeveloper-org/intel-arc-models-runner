@@ -203,7 +203,7 @@ def test_generate_stream_with_tokens_labels_wallclock_estimate() -> None:
 
 def test_benchmark_json_contains_no_reference_sweep_rows() -> None:
     """H1: results JSON must not hold projected rows presented as results."""
-    path = REPO_ROOT / "scratch" / "live_real_models_benchmark_results.json"
+    path = REPO_ROOT / "docs" / "benchmarks" / "results" / "legacy" / "live_real_models_benchmark_results.json"
     assert "REFERENCE_SWEEP" not in path.read_text(encoding="utf-8")
     json.loads(path.read_text(encoding="utf-8"))
 
@@ -235,7 +235,7 @@ _FABRICATION_PATTERNS = [
 ]
 
 
-@pytest.mark.parametrize("relative_dir", ["src", "scratch"])
+@pytest.mark.parametrize("relative_dir", ["src", "scripts"])
 def test_source_tree_has_no_fabricated_constants(relative_dir: str) -> None:
     """H1/E1/L1: known fabrication patterns must not exist in code or scripts."""
     offenders: List[str] = []

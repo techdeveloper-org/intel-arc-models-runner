@@ -76,3 +76,12 @@ Thumbs.db
 
 # Local working logs (scratch/logs)
 scratch/logs/
+
+# Generated benchmark reports (the telemetry logger writes here at run time)
+benchmarks/reports/
+
+# Hardware probe scratch file (Windows PowerShell writes it as UTF-16; never commit it)
+probe_new.json
+
+# Local archive of files removed from git but kept on disk
+.local-archive/

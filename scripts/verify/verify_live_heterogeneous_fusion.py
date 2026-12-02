@@ -65,7 +65,7 @@ def main() -> None:
         "fused_supported": profile.supports_heterogeneous_fusion,
         "npu_report_compatible": report.is_compatible if hf_model_path.exists() else None,
     }
-    out_path = Path("scratch/live_heterogeneous_verification.json")
+    out_path = Path("docs/benchmarks/results/legacy/live_heterogeneous_verification.json")
     out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"\nSaved live verification report to {out_path}")
 

@@ -51,13 +51,13 @@ You don't need hundreds of gigabytes of disk space! Our sequential runner downlo
 
 ```bash
 # Benchmark an individual model:
-python scratch/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b
+python scripts/live/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b
 
 # Other workloads (each writes a schema-v1 result file):
-python scratch/run_live_vlm_benchmarks.py --model qwen2-vl-7b
-python scratch/run_live_audio_benchmarks.py --model whisper-tiny
-python scratch/run_live_image_benchmarks.py --model stable-diffusion-v1-5 --download
-python scratch/run_live_video_benchmarks.py --model ltx-video --download
+python scripts/live/run_live_vlm_benchmarks.py --model qwen2-vl-7b
+python scripts/live/run_live_audio_benchmarks.py --model whisper-tiny
+python scripts/live/run_live_image_benchmarks.py --model stable-diffusion-v1-5 --download
+python scripts/live/run_live_video_benchmarks.py --model ltx-video --download
 ```
 
 ### 3. Submit Your Telemetry

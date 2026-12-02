@@ -8,7 +8,7 @@ There is no simulated fallback: a model that cannot load raises. If no Intel Arc
 device is CPU and every row is flagged fallback_used. The CPU baseline is a real second run on CPU, not a
 multiple of the GPU time.
 
-Usage: python scratch/run_live_image_benchmarks.py --model <alias> [--download] [--warmups 3] [--runs 10]
+Usage: python scripts/run_live_image_benchmarks.py --model <alias> [--download] [--warmups 3] [--runs 10]
 """
 
 from __future__ import annotations

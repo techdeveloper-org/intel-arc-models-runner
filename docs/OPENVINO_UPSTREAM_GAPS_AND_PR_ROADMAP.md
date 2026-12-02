@@ -160,7 +160,7 @@ This roadmap consolidates all 14 gaps into a single engineering authority docume
   4. Added C++ unit tests in `src/core/tests/xml_util/disconnected_port_diagnostic_test.cpp`.
 - **Physical Silicon Verification**:
   - Built custom OpenVINO 2026.5.0 library locally with Visual Studio 18 2026 / CMake.
-  - Executed [`scratch/verify_gap02_disconnected_port.py`](file:///C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner/scratch/verify_gap02_disconnected_port.py) on physical Intel Core Ultra 5 125H silicon (Arc Xe-LPG iGPU & AI Boost NPU 3720).
+  - Executed [`scripts/verify/verify_gap02_disconnected_port.py`](../scripts/verify/verify_gap02_disconnected_port.py) on physical Intel Core Ultra 5 125H silicon (Arc Xe-LPG iGPU & AI Boost NPU 3720).
   - Validated 0 regressions against standard model inference (`add_abc.xml`).
 
 ### PR-03: Informative Diagnostics for `Const` Op Shape & Size Mismatches
@@ -177,7 +177,7 @@ This roadmap consolidates all 14 gaps into a single engineering authority docume
   4. Added comprehensive unit test suite in `src/frontends/ir/tests/const_shape_mismatch_diagnostic_test.cpp` registered under `ov_ir_frontend_tests`.
 - **Physical Silicon Verification**:
   - Built custom OpenVINO 2026.5.0 runtime locally with Visual Studio 18 2026 / CMake (`openvino.dll` and `openvino_ir_frontend.dll`).
-  - Executed [`scratch/verify_gap03_const_diagnostics.py`](file:///C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner/scratch/verify_gap03_const_diagnostics.py) on physical Intel Core Ultra 5 125H silicon (Arc Xe-LPG iGPU & AI Boost NPU 3720).
+  - Executed [`scripts/verify/verify_gap03_const_diagnostics.py`](../scripts/verify/verify_gap03_const_diagnostics.py) on physical Intel Core Ultra 5 125H silicon (Arc Xe-LPG iGPU & AI Boost NPU 3720).
   - Validated 100% pass on negative diagnostic tests (undersized FP32 buffer, safe unnamed fallbacks, sub-byte U4 bitwidth ceiling delta) and 0 regressions on full-scale production models (`qwen-2.5-1.5b` with 2,059 constants and `deepseek-r1-1.5b` with 1,973 constants).
 
 ### PR-04: DAG Topological Pre-flight Validation in OpenVINO GenAI
@@ -195,10 +195,10 @@ This roadmap consolidates all 14 gaps into a single engineering authority docume
   1. Implemented `ov::genai::utils::validate_llm_model_dag` with Gate 0 (Null guard), Gate A (Role-based parameter whitelist for PRIMARY_LLM and DRAFT/EAGLE3 models), Gate B (Fuzzy logit name heuristics), and Gate C (Dual-root backward BFS from Results and Sinks).
   2. Integrated defensive pre-flight hook in `StatefulLLMPipeline` and `StaticLLMPipeline` before device compilation, preventing uninformative `invalid vector subscript` aborts.
   3. Added comprehensive GTest suite `tests/cpp/test_llm_pipeline_preflight.cpp` (16 test cases, 100% pass) auto-discovered by CMake.
-  4. Executed physical silicon verification harness `scratch/verify_gap04_dag_preflight.py` on Intel Core Ultra 5 125H silicon (Arc Xe-LPG iGPU & AI Boost NPU 3720), proving 0 regressions on `qwen-2.5-1.5b`, `deepseek-r1-1.5b`, and `qwen-0.5b-npu-certified`.
+  4. Executed physical silicon verification harness `scripts/verify/verify_gap04_dag_preflight.py` on Intel Core Ultra 5 125H silicon (Arc Xe-LPG iGPU & AI Boost NPU 3720), proving 0 regressions on `qwen-2.5-1.5b`, `deepseek-r1-1.5b`, and `qwen-0.5b-npu-certified`.
 - **Action Plan**:
   - Maintained defensive validation locally in `intel-arc-models-runner` so production inference remains crash-proof on corrupt IRs.
-  - Drafted clean upstream RFC Issue (`scratch/issue_draft_openvino_genai_corrupt_ir_preflight.md`) without external tags or links for community alignment.
+  - Drafted clean upstream RFC Issue (`docs/research/upstream/issue_draft_openvino_genai_corrupt_ir_preflight.md`) without external tags or links for community alignment.
 
 ### PR-05: Native C++ Zero-Dependency GGUF Container Reader
 - **Target Repo**: `openvinotoolkit/openvino.genai`
@@ -307,8 +307,8 @@ Captured on **Intel Core Ultra 5 125H (Meteor Lake)**:
 
 ## 7. 📌 Verification & Local Implementation Anchors
 
-- **NPU Transpiler & Graph Rewriter**: [`src/arc_runner/quant/npu_graph_rewriter.py`](file:///C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner/src/arc_runner/quant/npu_graph_rewriter.py)
-- **Heterogeneous Speculative Engine**: [`src/arc_runner/engine/speculative_engine.py`](file:///C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner/src/arc_runner/engine/speculative_engine.py)
-- **Model Path Provider**: [`src/arc_runner/core/model_paths.py`](file:///C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner/src/arc_runner/core/model_paths.py)
-- **Live Physical Silicon Benchmark Suite**: [`scratch/run_live_npu_gpu_fused_suite.py`](file:///C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner/scratch/run_live_npu_gpu_fused_suite.py)
-- **Benchmark Raw JSON Telemetry**: [`scratch/live_npu_gpu_fused_benchmark_comparison.json`](file:///C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner/scratch/live_npu_gpu_fused_benchmark_comparison.json)
+- **NPU Transpiler & Graph Rewriter**: [`src/arc_runner/quant/npu_graph_rewriter.py`](../src/arc_runner/quant/npu_graph_rewriter.py)
+- **Heterogeneous Speculative Engine**: [`src/arc_runner/engine/speculative_engine.py`](../src/arc_runner/engine/speculative_engine.py)
+- **Model Path Provider**: [`src/arc_runner/core/model_paths.py`](../src/arc_runner/core/model_paths.py)
+- **Live Physical Silicon Benchmark Suite**: [`scripts/live/run_live_npu_gpu_fused_suite.py`](../scripts/live/run_live_npu_gpu_fused_suite.py)
+- **Benchmark Raw JSON Telemetry**: [`docs/benchmarks/results/legacy/live_npu_gpu_fused_benchmark_comparison.json`](benchmarks/results/legacy/live_npu_gpu_fused_benchmark_comparison.json)

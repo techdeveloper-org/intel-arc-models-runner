@@ -7,7 +7,7 @@ entries that are not exactly representable in float16. It also records the dtype
 tensor. Nothing is sampled and no repository source is touched.
 
 Usage:
-    python scratch/gap11_logits_fp16_grid.py --device GPU --out docs/benchmarks/results/gap11_logits_fp16_grid.json
+    python scripts/gap11_logits_fp16_grid.py --device GPU --out docs/benchmarks/results/gap11_logits_fp16_grid.json
 
 Exit codes: 0 measured, 2 not run (device or model missing; reason written to the JSON).
 """

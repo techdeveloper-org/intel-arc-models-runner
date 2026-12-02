@@ -70,7 +70,7 @@ def run_benchmark() -> Dict[str, Any]:
         Dict[str, Any]: Comprehensive benchmark results and telemetry comparisons.
     """
     target_dir = Path("models/qwen-2.5-1.5b").resolve()
-    raw_draft_dir = Path("scratch/test_rewrite").resolve()
+    raw_draft_dir = Path(".cache/npu-rewrite").resolve()
     certified_draft_dir = Path("models/qwen-0.5b-npu-certified").resolve()
 
     prepare_certified_npu_draft(raw_draft_dir, certified_draft_dir)
@@ -163,7 +163,7 @@ def run_benchmark() -> Dict[str, Any]:
                 "output": text[:60] + "...",
             })
 
-    output_path = Path("scratch/live_npu_gpu_fused_benchmark_comparison.json")
+    output_path = Path("docs/benchmarks/results/legacy/live_npu_gpu_fused_benchmark_comparison.json")
     output_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
     logger.info("Saved physical benchmark results to %s", output_path)
 

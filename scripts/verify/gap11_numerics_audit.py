@@ -9,11 +9,11 @@ Three checks, no sampling noise:
 One model per process; the compiled model is released before exit.
 
 Usage:
-    python scratch/gap11_numerics_audit.py --device CPU --kv-precision f32 \
+    python scripts/gap11_numerics_audit.py --device CPU --kv-precision f32 \
         --prop INFERENCE_PRECISION_HINT=f32 --prop DYNAMIC_QUANTIZATION_GROUP_SIZE=0 \
         --save-ref ref_cpu.npz --out docs/benchmarks/results/gap11_audit_cpu_f32_dq_off.json
-    python scratch/gap11_numerics_audit.py --device GPU --ref ref_cpu.npz --out ...
-    python scratch/gap11_numerics_audit.py --device GPU --list-props
+    python scripts/gap11_numerics_audit.py --device GPU --ref ref_cpu.npz --out ...
+    python scripts/gap11_numerics_audit.py --device GPU --list-props
 """
 
 from __future__ import annotations

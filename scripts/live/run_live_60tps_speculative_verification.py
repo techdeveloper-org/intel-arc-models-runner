@@ -152,7 +152,7 @@ def run_physical_60tps_verification() -> Dict[str, Any]:
                 "completion_preview": completion[:120].strip() if completion else "",
             }
 
-    out_file = Path("scratch/live_60tps_empirical_results.json")
+    out_file = Path("docs/benchmarks/results/legacy/live_60tps_empirical_results.json")
     out_file.parent.mkdir(parents=True, exist_ok=True)
     with open(out_file, "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)

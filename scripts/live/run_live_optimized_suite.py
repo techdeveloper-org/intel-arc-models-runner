@@ -107,7 +107,7 @@ def run_suite():
             print(f"Error evaluating {m_id}: {exc}")
             results[m_id] = {"error": str(exc)}
 
-    out_file = Path("scratch/live_real_models_post_governor_benchmark.json")
+    out_file = Path("docs/benchmarks/results/legacy/live_real_models_post_governor_benchmark.json")
     out_file.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"\nResults saved to {out_file}")
 

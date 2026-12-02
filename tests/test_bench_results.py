@@ -133,12 +133,12 @@ def test_checked_in_result_files_validate() -> None:
 
 def test_live_script_converts_existing_results_into_valid_schema_v1_samples() -> None:
     """The live benchmark script exports only rows that carry values, with honest sources."""
-    spec = importlib.util.spec_from_file_location("live_bench", REPO_ROOT / "scratch" / "run_live_real_models_benchmark_and_compare.py")
+    spec = importlib.util.spec_from_file_location("live_bench", REPO_ROOT / "scripts" / "live" / "run_live_real_models_benchmark_and_compare.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     runner = object.__new__(module.LiveSequentialBenchmarkRunner)
-    runner.results_data = json.loads((REPO_ROOT / "scratch" / "live_real_models_benchmark_results.json").read_text(encoding="utf-8"))
+    runner.results_data = json.loads((REPO_ROOT / "docs" / "benchmarks" / "results" / "legacy" / "live_real_models_benchmark_results.json").read_text(encoding="utf-8"))
     samples = runner.collect_schema_v1_samples()
     assert samples and all(sample.source in ("measured", "derived") for sample in samples)
     assert any(sample.backend == "arc-runner" for sample in samples)

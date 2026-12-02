@@ -11,6 +11,9 @@ All notable changes to this project are documented in this file. The format foll
 - feat(scripts): the Claude Code launchers pass `--strict-mcp-config`, `--tools Read,Edit,Write,Bash,Glob,Grep` and `--effort low` by default, and accept `-McpConfig` / `--mcp-config` to opt back into MCP servers (#73).
 
 ### Changed
+- refactor(package): `arc_runner.benchmarks` merged into `arc_runner.benchmark` (silicon telemetry and the bottleneck analyzer now sit beside the harness that produces their input), and `arc_runner.hardware.silicon_profiles` moved to `arc_runner.devices.silicon_profiles`. `hardware/` and `benchmarks/` no longer exist, so a directory name means one thing again.
+- chore(repo): the `scratch/` folder is gone. Live benchmark runners are in `scripts/live/`, upstream-gap verification scripts and their IR fixtures in `scripts/verify/`, diagram tooling in `scripts/diagrams/`, PR and issue drafts in `docs/research/upstream/`, and the measured-but-not-schema-v1 result files in `docs/benchmarks/results/legacy/`. Screenshots and one dead helper moved out of git into a gitignored local archive.
+- chore(repo): `benchmarks/reports/` (generated benchmark reports) and `probe_new.json` (the UTF-16 file Windows PowerShell writes) are now gitignored; the committed copies are removed. The top-level `benchmarks/` directory is deleted.
 - fix(engine): a GGUF model now loads through a tokenizer rebuilt from its own vocabulary instead of the embedded one, whose 8192-token cap was invisible to `encode(max_length=..., truncation=False)`. A rejected derived tokenizer falls back to the embedded one with a WARNING (#73).
 - fix(engine): pre-rendered prompts set `apply_chat_template=False`, so ChatML is no longer wrapped a second time; sampling is enabled when `temperature > 0`, the tokenizer EOS is inherited when the request leaves it unset, and `max_length` comes from the resolved window (#73).
 - fix(engine): `generate_stream` holds back a stop-sequence-length tail, so a stop split across chunks is matched and the held tail is flushed at the end instead of being dropped (#73).
@@ -114,7 +117,7 @@ All notable changes to this project are documented in this file. The format foll
 - Context-window enforcement in `HybridSpeculativeEngine` (shared `ContextBudgetMixin`).
 - Opt-in best-effort layer pinning (`pin_resident_layers`, `ARC_PIN_RING=1`) and opt-in Level Zero USM staging (`DeviceLayerStager`) in the flash-stream weight manager.
 - Sysman package power (energy-counter delta), GPU frequency and free device memory, each `None` with a reason when unavailable; `benchmark.power.PowerMeter`.
-- Schema-v1 `workload` and `metrics` fields (additive), `benchmark/workloads`, `benchmark/nonllm`, `benchmark/harness_common`; schema-v1 runners for LLM, embeddings, VLM (`scratch/run_live_vlm_benchmarks.py`), audio, image and video.
+- Schema-v1 `workload` and `metrics` fields (additive), `benchmark/workloads`, `benchmark/nonllm`, `benchmark/harness_common`; schema-v1 runners for LLM, embeddings, VLM (`scripts/live/run_live_vlm_benchmarks.py`), audio, image and video.
 - u8 KV-cache quality gate (`benchmark/kv_quality`, `scripts/bench_kv_quality.py`, hypothesis H-D); `scripts/check_mermaid.py` and a CI job that renders every Mermaid block.
 - `core/path_policy`: model-name validation, containment checks and an allow-list of directories (`ARC_ALLOWED_PATHS`); optional API key (`ARC_API_KEY`) and extra CORS origins (`ARC_CORS_ORIGINS`) for the server.
 - Streamed `total_tokens` use the pipeline tokenizer; `scripts/list_unverified_numbers.py`; plan test-list audit with new boundary, 80-layer, lock-refusal and `@hardware` tests.

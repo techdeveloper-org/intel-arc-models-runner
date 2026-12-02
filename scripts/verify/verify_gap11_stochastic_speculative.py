@@ -5,8 +5,8 @@ interpretation, what each case did: raised, or produced text. Run once per genai
 (baseline pip package vs locally built fix) and compare the JSON result files.
 
 Usage:
-    python scratch/verify_gap11_stochastic_speculative.py --label baseline
-    python scratch/verify_gap11_stochastic_speculative.py --label fixed --target-device GPU
+    python scripts/verify_gap11_stochastic_speculative.py --label baseline
+    python scripts/verify_gap11_stochastic_speculative.py --label fixed --target-device GPU
 """
 
 from __future__ import annotations

@@ -7,7 +7,7 @@ None). Backends: arc-runner on the model's device, npu where the model supports 
 and a real CPU baseline run. If the wanted device is missing the run falls back to CPU and every row is
 flagged fallback_used. Nothing is simulated.
 
-Usage: python scratch/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b [--warmups 3] [--runs 10]
+Usage: python scripts/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b [--warmups 3] [--runs 10]
 """
 
 from __future__ import annotations

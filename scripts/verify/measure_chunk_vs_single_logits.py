@@ -7,7 +7,7 @@ and KV precision. A non-zero distance is a numeric confound for any speculative-
 distribution test, independent of the sampling algorithm.
 
 Usage:
-    python scratch/measure_chunk_vs_single_logits.py --device GPU --kv-precision f16
+    python scripts/measure_chunk_vs_single_logits.py --device GPU --kv-precision f16
 """
 
 from __future__ import annotations

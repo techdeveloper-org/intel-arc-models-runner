@@ -3,7 +3,7 @@ import argparse, json, os, sys, time
 import numpy as np
 import openvino as ov
 
-R = "C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner"
+R = "."
 MODEL = R + "/models/qwen-2.5-1.5b/openvino_model.xml"
 CFG = {
     "GPU": {"KV_CACHE_PRECISION": "f16"},

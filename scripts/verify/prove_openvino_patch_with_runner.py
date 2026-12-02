@@ -95,7 +95,7 @@ def main() -> int:
     # TEST 3: Defensive Diagnostic on Corrupted Model (GAP-02 Fix)
     # --------------------------------------------------------------------------
     print_separator("TEST 3: Defensive Diagnostic on Corrupted Model (GAP-02 Fix)")
-    fixture_path = WORKSPACE_ROOT / "scratch" / "fixtures" / "disconnected_port_model.xml"
+    fixture_path = WORKSPACE_ROOT / "scripts" / "verify" / "fixtures" / "disconnected_port_model.xml"
 
     caught_exception = None
     try:

@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.25.0
+version: 1.26.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-02
@@ -67,6 +67,29 @@ run; the GAP-11 greedy A/B on Qwen3 is still blocked by two upstream errors (NPU
 token comparison exists; the GAP-11 patch is still not submitted upstream; `probe.json` was not
 regenerated and no new benchmark numbers were produced.
 
+## Session 2026-12-02 (CLI, part 2) — repository restructure
+
+Structure only; no behaviour change except the import paths listed below.
+
+- `scratch/` (61 tracked files) dissolved: `scripts/live/` (live benchmark runners), `scripts/verify/`
+  (upstream-gap verification scripts + `fixtures/`), `scripts/diagrams/` (UML/draw.io tooling),
+  `docs/research/upstream/` (PR and issue drafts), `docs/benchmarks/results/legacy/` (measured files
+  that are not schema-v1). Screenshots and one unused helper left git for `.local-archive/`
+  (gitignored); `probe_new.json` (a UTF-16 file written by PowerShell) and the generated
+  `benchmarks/reports/` files were deleted from git and are now ignored.
+- `arc_runner.benchmarks` merged into `arc_runner.benchmark`; `arc_runner.hardware.silicon_profiles`
+  moved to `arc_runner.devices.silicon_profiles`. Both old packages are gone. Import sites updated in
+  `cli/main.py`, `server/app.py`, `bottleneck_analyzer.py`, `tests/test_silicon_telemetry_triad.py`
+  and `tests/test_silicon_profiles.py`; the affected test modules pass.
+- Every `scratch/...` reference in living docs (README, CONTRIBUTING, `docs/benchmarks/*`,
+  `docs/community_benchmarks.md`) and in the moved scripts was repointed. Historical delivery
+  records (`DECISION_LOG.md`, `reviews/`, `stages/`) were deliberately left untouched.
+- The README layout section now documents the real tree, including which directories are generated
+  and never committed.
+
+Not done: no new measurement was produced; `probe.json` was not regenerated (its stale
+`cpu`/`driver_versions` fields are unchanged).
+
 ## Release 0.2.7 documentation (2026-11-07)
 
 Local commits 411cde5, e4152c2, 4c492c2, 1fedcca, 96653c1, b2cc880 (issues #67, #68, #69) are recorded in `stages/NPU-0.2.7/STAGE.md` and the CHANGELOG `[0.2.7]` entry. Not done: quality of requantised models is unmeasured, NPU compile has not been run, Parameter and Result bounds are not done, the mutation campaign has not been run. Version files are bumped separately by the maintainer.
@@ -110,8 +133,8 @@ The plan's WP-03 (serial worker, `to_thread`, stream bridge, bounded stop), WP-0
 ## Measured on the maintainer's machine (Core Ultra 5 125H, Arc iGPU, NPU)
 
 - Hardware tests (`pytest -m hardware`, `ARC_TEST_MODEL_DIR=models\qwen-2.5-1.5b`): 21 passed, 1 skipped (NOT RUN), 1 failed before `ebd5b6c` (the u8 gate, now reported as NOT RUN with the reason).
-- `scratch/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b --runs 30 --warmups 3 --max-warmups 5 --interleave --cooldown-s 20 --seed 0` wrote `llm_qwen-2.5-1.5b_20261030T070037Z.v1.json` (315 samples). Derived in the plan: GPU decode medians 46.24 / 41.39 / 36.33 tok/s with CV 17.6 / 16.0 / 12.3 %, CPU 18.20 / 13.32 / 13.10, NPU 15.02 / 14.68 / 13.52. No claim gate was evaluated.
-- `scratch/run_live_image_benchmarks.py --model stable-diffusion-v1-5 --tiers low --runs 3 --warmups 1 --no-cpu-baseline`: 7 samples, none failed, about 10.6 to 12.0 s per image (the earlier `CL_OUT_OF_RESOURCES` did not occur on the low tier). Medium and hard tiers were not run; hard is risky (GPU reset or out-of-memory).
+- `scripts/live/run_live_sequential_model_benchmarks.py --model qwen-2.5-1.5b --runs 30 --warmups 3 --max-warmups 5 --interleave --cooldown-s 20 --seed 0` wrote `llm_qwen-2.5-1.5b_20261030T070037Z.v1.json` (315 samples). Derived in the plan: GPU decode medians 46.24 / 41.39 / 36.33 tok/s with CV 17.6 / 16.0 / 12.3 %, CPU 18.20 / 13.32 / 13.10, NPU 15.02 / 14.68 / 13.52. No claim gate was evaluated.
+- `scripts/live/run_live_image_benchmarks.py --model stable-diffusion-v1-5 --tiers low --runs 3 --warmups 1 --no-cpu-baseline`: 7 samples, none failed, about 10.6 to 12.0 s per image (the earlier `CL_OUT_OF_RESOURCES` did not occur on the low tier). Medium and hard tiers were not run; hard is risky (GPU reset or out-of-memory).
 - `bench_regression.py --baseline 76b0f26` refused a verdict on both gates (CV above 10 %). Baseline `c7312e0` cannot run on this GPU because it defaults to u8.
 - The two Windows Sysman tests pass after linking the test fake statically; the two ASan/UBSan tests skip because mingw has no `libasan`.
 
@@ -194,3 +217,4 @@ python scripts/validate_bench_json.py
 | 1.23.0 | 2026-10-31 | CLI session | Mark WP-CONC & WP-PERF done; link to stages/PERF-WP08/STAGE.md | CCC-1..CCC-10 & PCC-1..PCC-8 concurrency correctness & perf optimization verified | pending |
 | 1.24.0 | 2026-11-07 | technical-writer-agent | Add release 0.2.7 section; link to stages/NPU-0.2.7/STAGE.md | release 0.2.7 documentation | pending |
 | 1.25.0 | 2026-12-02 | CLI session | Session 2026-12-02 section: four environment defects (DriverStore ze_loader shadowing, dropped loader handle, logs on stdout, OpenVINO wheel skew), perf-gate and stale-test fixes, `arc-runner doctor`, community files, honest README benchmark table, generated test matrix; suite 2719 passed / 4 skipped | record the fixes and the re-measured counts | pending |
+| 1.26.0 | 2026-12-02 | CLI session | Session 2026-12-02 part 2: repository restructure (scratch dissolved, package merges, generated output ignored) | keep git limited to useful files and give each directory one meaning | pending |

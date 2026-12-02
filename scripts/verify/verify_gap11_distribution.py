@@ -6,7 +6,7 @@ NUM_TOKENS generated token ids with a chi-square homogeneity test. Speculative s
 exact, so the two laws must coincide; a failure here means a real distribution bug.
 
 Usage:
-    python scratch/verify_gap11_distribution.py --n 300 --label gpu_npu
+    python scripts/verify_gap11_distribution.py --n 300 --label gpu_npu
 """
 
 from __future__ import annotations

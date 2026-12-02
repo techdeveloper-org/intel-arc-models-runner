@@ -3,7 +3,7 @@ import json, os, time
 import numpy as np
 import openvino_genai as g
 import psutil
-R = "C:/Users/techd/Documents/workspace-spring-tool-suite-4-4.27.0-new/intel-arc-models-runner"
+R = "."
 rss = lambda: psutil.Process(os.getpid()).memory_info().rss / 2**20
 t0 = time.perf_counter()
 pipe = g.LLMPipeline(R + "/models/qwen-0.5b-npu-certified", "NPU")

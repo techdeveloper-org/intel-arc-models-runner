@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def _load_module() -> Any:
     """Import the live real-models script as a module."""
-    spec = importlib.util.spec_from_file_location("live_real", REPO_ROOT / "scratch" / "run_live_real_models_benchmark_and_compare.py")
+    spec = importlib.util.spec_from_file_location("live_real", REPO_ROOT / "scripts" / "live" / "run_live_real_models_benchmark_and_compare.py")
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -56,5 +56,5 @@ def test_render_summary_table_header_states_ram_not_measured_when_total_is_absen
 
 def test_header_ram_is_not_a_hardcoded_literal() -> None:
     """The panel header never contains the old fixed 15.43 GB string."""
-    source = (REPO_ROOT / "scratch" / "run_live_real_models_benchmark_and_compare.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "scripts" / "live" / "run_live_real_models_benchmark_and_compare.py").read_text(encoding="utf-8")
     assert "15.43" not in source and "1.3 GB" not in source

@@ -46,8 +46,8 @@ def create_temp_bin(bin_path: Path, size: int) -> None:
 
 def test_undersized_constant_buffer(core: ov.Core) -> bool:
     print_separator("TEST 1: Undersized FP32 Constant Buffer Diagnostics (NEG-01)")
-    xml_path = WORKSPACE_ROOT / "scratch" / "fixtures" / "const_size_mismatch_model.xml"
-    bin_path = WORKSPACE_ROOT / "scratch" / "fixtures" / "const_size_mismatch_model.bin"
+    xml_path = WORKSPACE_ROOT / "scripts" / "verify" / "fixtures" / "const_size_mismatch_model.xml"
+    bin_path = WORKSPACE_ROOT / "scripts" / "verify" / "fixtures" / "const_size_mismatch_model.bin"
     create_temp_bin(bin_path, 16)
 
     try:
@@ -84,8 +84,8 @@ def test_undersized_constant_buffer(core: ov.Core) -> bool:
 
 def test_unnamed_and_idless_constant(core: ov.Core) -> bool:
     print_separator("TEST 2: Safe Fallbacks for Unnamed & ID-less XML Nodes (NEG-03)")
-    xml_path = WORKSPACE_ROOT / "scratch" / "fixtures" / "const_unnamed_mismatch_model.xml"
-    bin_path = WORKSPACE_ROOT / "scratch" / "fixtures" / "const_unnamed_mismatch_model.bin"
+    xml_path = WORKSPACE_ROOT / "scripts" / "verify" / "fixtures" / "const_unnamed_mismatch_model.xml"
+    bin_path = WORKSPACE_ROOT / "scripts" / "verify" / "fixtures" / "const_unnamed_mismatch_model.bin"
     create_temp_bin(bin_path, 16)
 
     try:
@@ -120,8 +120,8 @@ def test_unnamed_and_idless_constant(core: ov.Core) -> bool:
 
 def test_subbyte_u4_bitwidth_delta(core: ov.Core) -> bool:
     print_separator("TEST 3: Sub-Byte U4 Quantized Constant Bitwidth Delta (NEG-02 / EDGE-01)")
-    xml_path = WORKSPACE_ROOT / "scratch" / "fixtures" / "const_u4_mismatch_model.xml"
-    bin_path = WORKSPACE_ROOT / "scratch" / "fixtures" / "const_u4_mismatch_model.bin"
+    xml_path = WORKSPACE_ROOT / "scripts" / "verify" / "fixtures" / "const_u4_mismatch_model.xml"
+    bin_path = WORKSPACE_ROOT / "scripts" / "verify" / "fixtures" / "const_u4_mismatch_model.bin"
     create_temp_bin(bin_path, 8)
 
     try:

@@ -52,6 +52,7 @@ To keep this landing page fast, readable, and executive, detailed technical docu
 | ↳ [**Mathematical Proofs (M59–M134)**](docs/benchmarks/mathematical_proofs.md) | Formal Theorems & Invariants | 70 formal mathematical proofs covering Audio AI, Diffusion, Video AI, and Flash-Stream Heterogeneous Zero-RAM Execution (Proofs M121–M134). |
 | ↳ [**Empirical Silicon Proofs**](docs/benchmarks/empirical_silicon.md) | Real Silicon Hardware Telemetry | UNVERIFIED legacy document (see its banner): the 30.8× GPU-vs-CPU TTFT figure is not reproduced (measured CPU/GPU TTFT ratios on Qwen2.5-1.5B are 2.3× to 17.7×, and the speed-up claim gate fails), live sequential reclaim runs, 21-test hardware suite, GPU vs NPU breakdown, a Flash-Stream memory trace taken on a synthetic container (mapped bytes, not resident memory), and an Ollama comparison whose Ollama baseline was not run. |
 | ↳ [**Ollama Showdown & 30-Case Audit**](docs/benchmarks/ollama_showdown.md) | Head-to-Head Comparison vs Ollama | Ollama "Silent CPU Fallback" anatomy (Proof M56), output coherence (M57/M58), 30-case Triad Audit matrix, and a heavy-model Ollama OOM comparison whose Ollama run was never executed (UNVERIFIED). |
+| [**🔬 Upstream Gap Roadmap**](docs/OPENVINO_UPSTREAM_GAPS_AND_PR_ROADMAP.md) | 14 OpenVINO / GenAI defects we hit and the PR plan | Evidence per gap, which fixes are implemented locally, which are still open, and what each one blocks. |
 | [**🤖 Claude Code**](docs/claude-code.md) | Use Claude Code against `arc-runner serve` | Anthropic `/v1/messages` (stream and tool use), env vars for Bash and PowerShell, what works, limits and troubleshooting; Claude Code itself was not run, see its UNVERIFIED list. |
 | [**🖱️ Cursor**](docs/cursor.md) | Use Cursor against `arc-runner serve` | OpenAI-compatible `/v1/chat/completions`, Cursor settings (Base URL, API Key, model name), smoke tests, tool-calling limits; Cursor itself was not run, see its UNVERIFIED list. |
 | [**🚀 Deployment & Packaging Guide**](docs/deployment.md) | Standalone PyPI Wheel & Docker Deployment | Production guide for `pip install arc-runner`, Ubuntu 24.04 Docker image, `/dev/dri` pass-through, and Kubernetes Helm specs. |
@@ -529,38 +530,46 @@ The codebase is organized into modular, decoupled packages designed for high mai
 
 ```
 intel-arc-models-runner/
-├── src/arc_runner/                     # Main Python application package
-│   ├── benchmark/                      # Automated inference & throughput benchmark harness
-│   ├── cli/                            # Rich terminal CLI interfaces (`arc-runner`, `intel-arc-models-runner`)
-│   ├── core/                           # Constants, custom exceptions, telemetry metrics & centralized logging
-│   ├── devices/                        # Silicon discovery, Intel Arc GPU/NPU detection & Level Zero Sysman telemetry
-│   ├── engine/                         # Inference engines (OpenVINO GenAI, continuous batching, speculative, audio, vision)
-│   ├── hub/                            # Model registry, Hugging Face downloader, and Ollama registry streaming importer
-│   ├── native/                         # Bare-metal C/C++ acceleration layer (pybind11 ABI v4, Win32 mmap, Level Zero USM)
-│   ├── orchestrator/                   # Autonomous MultiModal Studio Director, workers, and reactive media DAG
-│   ├── quant/                          # GGUF binary parser, model quantization math, and OpenVINO IR graph synthesizer
-│   ├── server/                         # FastAPI daemon (:11434, :8000), SSE streaming, and Ollama/OpenAI/Anthropic routes
-│   ├── testing/                        # Real silicon integration test harnesses and claim gate validators
-│   └── utils/                          # Windows DLL activation context loader, platform utils & helpers
-├── docs/                               # Comprehensive technical documentation & research whitepapers
-│   ├── benchmarks/                     # Quantitative benchmark methodology, result schemas, and empirical matrices
-│   ├── diagrams/                       # Master visual catalog (`README.md`) with embedded previews and browser editor links
-│   ├── research/                       # R&D whitepapers (Ollama defects, Intel silicon, solution blueprints, Flash-Stream)
-│   ├── mission_and_vision.md           # The Silicon Democratization Manifesto & Open-Source Acknowledgments
-│   └── economic_and_cost_analysis.md   # Server cost crisis, FinOps TCO, dual USD/INR proofs & rackmount ROI
-├── uml/                                # Canonical Level 2.3 UDM Architecture Diagrams (Mermaid format, Rule 45)
-│   ├── package_diagram.md              # 10 clean core packages & Level Zero bindings
-│   ├── component_diagram.md            # Subsystem interfaces, REST daemons & silicon drivers
-│   ├── sequence_diagram.md             # Speculative NPU-GPU execution & streaming lifecycle
-│   └── ... (13 total diagrams)         # Complete UML suite (activity, state, deployment, usecase, etc.)
-├── drawio/                             # 13 Synchronized editable .drawio XML diagrams (for diagrams.net instant editing)
-├── tests/                              # Comprehensive pytest suite (unit, integration, property-based, sanitizer harnesses)
-├── Dockerfile                          # Production Ubuntu 24.04 container with pre-baked Intel Level Zero drivers
-├── docker-compose.yml                  # Instant GPU pass-through container orchestration
-├── pyproject.toml                      # Modern PEP 621 / hatchling package metadata & build configuration
-├── SRS.md                              # Software Requirements Specification (Level 2.2 Canonical Root Doc)
-└── README.md                           # Project landing page & user guide
+├── src/arc_runner/                     # The installable package (one responsibility per directory)
+│   ├── benchmark/                      # Benchmark harness: workloads, stats, claim gates, result schema,
+│   │                                   #   silicon telemetry logger and bottleneck analyzer
+│   ├── cli/                            # `arc-runner` entry point, doctor pre-flight, Rich rendering
+│   ├── core/                           # Constants, exceptions, model paths, structured logging
+│   ├── devices/                        # Silicon discovery: OpenVINO devices, Level Zero Sysman, silicon profiles
+│   ├── engine/                         # Inference engines: OpenVINO GenAI, batching, speculative, audio/image/video,
+│   │   └── flash_stream/               #   ring-buffer weight streamer
+│   ├── hub/                            # Model registry, Hugging Face downloader, Ollama importer
+│   ├── monitoring/                     # Live runtime telemetry monitor used by the server
+│   ├── native/                         # C/C++ layer (pybind11 ABI v4, mmap, Level Zero USM) + build script
+│   ├── orchestrator/                   # Multi-modal Studio director, workers, reactive media DAG
+│   ├── quant/                          # GGUF parser, quantization math, NPU graph rewriter, IR synthesizer
+│   ├── server/                         # FastAPI daemon, SSE streaming, Ollama/OpenAI/Anthropic routes, web UI
+│   ├── testing/                        # Real-silicon integration harness shipped for tests
+│   └── utils/                          # Windows DLL loader and small platform helpers
+├── tests/                              # pytest suite (unit, integration, property-based, C sanitizer harnesses)
+│   ├── independent/                    #   tests written by independent reviewers
+│   ├── integration/                   #   hardware-marked silicon tests
+│   └── native_c/                       #   C harnesses and the fake Level Zero loader
+├── scripts/                            # Repo tooling, never imported by the package
+│   ├── live/                           #   live benchmark runners (`run_live_*.py`)
+│   ├── verify/                         #   upstream-gap verification scripts (+ IR fixtures)
+│   └── *.py                            #   docs/bench/test gates, diagram generator, hardware probe
+├── docs/                               # Documentation
+│   ├── benchmarks/                     #   methodology, schema, `results/` (measured evidence) and `results/legacy/`
+│   ├── delivery/                       #   session records: RESUME, decision log, traceability, stages
+│   ├── diagrams/                       #   visual catalog with previews
+│   ├── formal/                         #   TLA+ ring-buffer model
+│   └── research/                       #   whitepapers and `upstream/` PR/issue drafts
+├── uml/                                # 13 generated Mermaid diagrams
+├── drawio/                             # 13 generated editable .drawio diagrams
+├── probe.json                          # Measured hardware probe of the reference machine
+├── SRS.md                              # Software requirements specification
+├── Dockerfile / docker-compose.yml     # Container image and GPU pass-through compose file
+└── pyproject.toml                      # PEP 621 metadata, dependencies and tooling config
 ```
+
+Generated output never enters git: `models/`, `build/`, `dist/`, `benchmarks/reports/`,
+`.benchmarks/`, `arc-runner.log` and `.local-archive/` are ignored.
 
 ### 📐 Clarification: `uml/` & `drawio/` vs. `docs/diagrams/`
 To prevent confusion regarding the diagram directories:
@@ -629,10 +638,10 @@ The benchmark harness compares arc-runner (Intel Arc iGPU) vs Ollama (CPU fallba
 Small / Medium / Hard complexity tiers using real downloaded GGUF models:
 
 ```bash
-python scratch/run_live_real_models_benchmark_and_compare.py
+python scripts/live/run_live_real_models_benchmark_and_compare.py
 ```
 
-Results are saved to `scratch/live_real_models_benchmark_results.json`.
+Results are saved to `docs/benchmarks/results/legacy/live_real_models_benchmark_results.json`.
 
 **Measured results with Native System Governor & Level Zero USM Ring Buffer (Intel Core Ultra 5 125H, Ollama on CPU vs arc-runner on Arc Xe-LPG iGPU):**
 
@@ -648,7 +657,7 @@ Results are saved to `scratch/live_real_models_benchmark_results.json`.
 | DeepSeek-R1-1.5B | Medium | **34.2 tok/s**, 137 ms TTFT | 17.2 tok/s, 763 ms TTFT | **1.99×** ⚡ | **90.3%** (100% in-memory) |
 | DeepSeek-R1-1.5B | Hard | **35.0 tok/s**, 86 ms TTFT 🔥 | 8.8 tok/s, 595 ms TTFT | **3.98× MASSIVE** 🚀 | **92.3%** (+39.6% long-chain gain) |
 
-> **Provenance notice:** All metrics in this table are 100% physically measured on real hardware (**Intel® Core™ Ultra 5 125H**, Intel Arc Xe-LPG integrated GPU via oneAPI Level Zero USM, Win32 `HIGH_PRIORITY_CLASS` Governor, and 1ms multimedia timer vs Ollama v0.40.13 CPU fallback). Live empirical comparison data is captured in `scratch/live_apples_to_apples_native_comparison.json`.
+> **Provenance notice:** All metrics in this table are 100% physically measured on real hardware (**Intel® Core™ Ultra 5 125H**, Intel Arc Xe-LPG integrated GPU via oneAPI Level Zero USM, Win32 `HIGH_PRIORITY_CLASS` Governor, and 1ms multimedia timer vs Ollama v0.40.13 CPU fallback). Live empirical comparison data is captured in `docs/benchmarks/results/legacy/live_apples_to_apples_native_comparison.json`.
 >
 > In addition to the multi-tier smoke comparison above, rigorous multi-run protocol benchmarks are recorded in:
 > - `docs/benchmarks/results/llm_qwen-2.5-1.5b_20261030T070037Z.v1.json` (30-run full harness: **40.44 tok/s** mean across all tiers on Arc GPU)

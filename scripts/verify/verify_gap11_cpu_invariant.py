@@ -7,10 +7,10 @@ One process runs one arm and appends one JSON line per draw, so a killed run kee
   --arm report : one-sample goodness of fit and two-sample homogeneity from the files above
 
 Usage:
-    python scratch/verify_gap11_cpu_invariant.py --arm plain --n 3000
-    python scratch/verify_gap11_cpu_invariant.py --arm spec  --n 3000
-    python scratch/verify_gap11_cpu_invariant.py --arm law
-    python scratch/verify_gap11_cpu_invariant.py --arm report
+    python scripts/verify_gap11_cpu_invariant.py --arm plain --n 3000
+    python scripts/verify_gap11_cpu_invariant.py --arm spec  --n 3000
+    python scripts/verify_gap11_cpu_invariant.py --arm law
+    python scripts/verify_gap11_cpu_invariant.py --arm report
 """
 
 from __future__ import annotations
