@@ -50,6 +50,9 @@ jobs:
       - name: Code, docs and diagrams in sync
         run: python scripts/check_docs_sync.py
 
+      - name: Test module matrix is current
+        run: python scripts/render_test_matrix.py --check
+
   diagrams:
     name: Mermaid blocks render
     runs-on: ubuntu-latest

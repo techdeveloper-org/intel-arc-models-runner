@@ -176,12 +176,33 @@ class _ZeDeviceMemProps(ctypes.Structure):
 
 
 _ZES_INIT_RESULTS: Dict[str, int] = {}
+_LOADER_HANDLES: Dict[str, Any] = {}
 ZES_UNINITIALIZED = 0x78000001
 
 
 def reset_zes_init_cache() -> None:
-    """Forget cached zesInit results (tests that swap the loader library)."""
+    """Forget cached zesInit results and keep the loader handles loaded (tests swap the loader)."""
     _ZES_INIT_RESULTS.clear()
+
+
+def loaded_loader(name: str) -> Any:
+    """Load a Level Zero loader once per process and keep the handle referenced permanently.
+
+    A ctypes.CDLL that nothing references is unloaded again. Unloading ze_loader.dll loses the
+    library's own init state, so the next zesInit/zeInit ran against a half-initialised loader and
+    threw a C++ exception (Windows 0xe06d7363) or blocked (the probe_hardware.py timeout).
+
+    Args:
+        name: Library name or path accepted by ctypes.CDLL.
+
+    Returns:
+        Any: The cached ctypes.CDLL for that name.
+    """
+    handle = _LOADER_HANDLES.get(name)
+    if handle is None:
+        handle = ctypes.CDLL(name)
+        _LOADER_HANDLES[name] = handle
+    return handle
 
 
 def _zes_init_once(lib: Any, key: str) -> int:
@@ -264,7 +285,7 @@ def zes_preinit() -> None:
     _enable_sysman_env()
     for name in _loader_candidates():
         try:
-            lib = ctypes.CDLL(name)
+            lib = loaded_loader(name)
             _zes_init_once(lib, name)
             return
         except (OSError, AttributeError):
@@ -293,7 +314,7 @@ class LevelZeroSysman:
         _enable_sysman_env()
         for lib_name in _loader_candidates():
             try:
-                self._lib = ctypes.CDLL(lib_name)
+                self._lib = loaded_loader(lib_name)
                 self._loader_key = lib_name
                 self._configure_signatures()
                 self._initialized = True

@@ -88,11 +88,10 @@ def test_hybrid_speculative_load_model_npu_success(tmp_path: Path) -> None:
             assert engine.is_loaded is True
             assert engine.draft_model_path == str(draft_dir.resolve())
             mock_draft_fn.assert_called_once_with(str(draft_dir.resolve()), "NPU")
-            mock_pipe_cls.assert_called_once_with(
-                str(target_dir.resolve()),
-                "GPU",
-                draft_model=mock_draft_handle,
-            )
+            target_call = mock_pipe_cls.call_args
+            assert target_call.args == (str(target_dir.resolve()), "GPU")
+            assert target_call.kwargs["draft_model"] is mock_draft_handle
+            assert target_call.kwargs["KV_CACHE_PRECISION"] == "f16"
 
 
 def test_speculative_generate_synchronous_success(tmp_path: Path) -> None:

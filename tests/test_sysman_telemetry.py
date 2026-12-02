@@ -175,3 +175,23 @@ def test_zeinit_before_sysman_reports_the_ordering_hint(fake_loader: object, fak
     assert sysman.query_gpu_frequency_mhz(0) is None
     reason = sysman.get_unavailable_reason("gpu_frequency") or ""
     assert "0x78000001" in reason and "zes_preinit" in reason
+
+
+def test_zes_preinit_keeps_the_loader_handle_loaded_for_later_calls(fake_loader: object, fake_env: pytest.MonkeyPatch) -> None:  # noqa: F811
+    """zes_preinit must not drop its ctypes handle: an unloaded loader loses its init state.
+
+    On the maintainer's Arc iGPU the discarded handle let Windows unload ze_loader.dll between
+    zesInit and zeInit; the next call threw a C++ exception (0xe06d7363) or hung, which is what
+    tests/test_benchmark_measurement.py saw as a 60 s probe_hardware timeout.
+    """
+    from arc_runner.devices import sysman as sysman_module
+
+    _reset_fake(fake_loader)
+    sysman_module.zes_preinit()
+    key = str(fake_loader)
+    assert key in sysman_module._LOADER_HANDLES
+    assert sysman_module._LOADER_HANDLES[key]._handle != 0
+    assert sysman_module.loaded_loader(key) is sysman_module._LOADER_HANDLES[key]
+    instance = LevelZeroSysman()
+    assert instance._lib is sysman_module._LOADER_HANDLES[key]
+    assert instance.query_gpu_frequency_mhz(0) == pytest.approx(1100.0)

@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from rich.console import Console
 from rich.logging import RichHandler
 
 _current_request_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("request_id", default=None)
@@ -121,6 +122,9 @@ def setup_logging(
 ) -> None:
     """Configure centralized dual-appender logging with MDC filter.
 
+    Console records go to stderr so that stdout stays machine-readable for the CLI's --json
+    commands; only the command's own document is written to stdout.
+
     Args:
         level: Minimum logging level name (e.g. 'DEBUG', 'INFO', 'WARNING').
         log_file: Optional path to rotating JSON file on disk.
@@ -134,6 +138,7 @@ def setup_logging(
     mdc_filter = RequestContextFilter()
 
     console_handler = RichHandler(
+        console=Console(stderr=True),
         level=resolved_level,
         show_time=True,
         show_level=True,

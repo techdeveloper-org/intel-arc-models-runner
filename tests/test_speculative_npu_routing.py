@@ -52,8 +52,13 @@ class TestSpeculativeNpuRouting:
                     assert engine.is_loaded is True
                     mock_ov_draft.assert_called_once_with(str(draft_dir), "NPU")
 
-    def test_should_fallback_to_cpu_when_draft_incompatible_n_spec_1(self, tmp_path: Path) -> None:
-        """N-SPEC-1: Verify incompatible draft model (e.g. u4 ops) falls back to CPU draft execution."""
+    def test_should_fallback_to_gpu_then_cpu_when_draft_incompatible_n_spec_1(self, tmp_path: Path) -> None:
+        """N-SPEC-1: an NPU-incompatible draft walks the documented NPU -> GPU -> CPU chain.
+
+        The chain in HybridSpeculativeEngine._draft_device_chain tries the next lower tier after
+        NPU, so a draft the NPU rewriter cannot certify lands on the GPU, and only a GPU that also
+        refuses it reaches CPU.
+        """
         target_dir = tmp_path / "target_model"
         target_dir.mkdir()
         (target_dir / "openvino_tokenizer.xml").write_text("<xml/>", encoding="utf-8")
@@ -84,8 +89,45 @@ class TestSpeculativeNpuRouting:
                 with patch("openvino_genai.LLMPipeline", return_value=mock_pipeline):
                     engine.load_model(str(target_dir), speculative_config=spec_config, device="GPU")
 
+                    assert engine._draft_device == "GPU"
+                    assert mock_ov_draft.call_args.args == (str(draft_dir), "GPU")
+
+    def test_should_fallback_to_cpu_when_gpu_draft_fails_too_n_spec_2(self, tmp_path: Path) -> None:
+        """N-SPEC-2: CPU is the last draft tier and the reason names the devices that refused."""
+        target_dir = tmp_path / "target_model"
+        target_dir.mkdir()
+        (target_dir / "openvino_tokenizer.xml").write_text("<xml/>", encoding="utf-8")
+
+        draft_dir = tmp_path / "draft_model"
+        draft_dir.mkdir()
+        (draft_dir / "openvino_model.xml").write_text("<xml/>", encoding="utf-8")
+
+        spec_config = SpeculativeConfig(
+            draft_model_path=str(draft_dir),
+            draft_device="NPU",
+            num_assistant_tokens=4,
+        )
+
+        mock_report = NpuCompatibilityReport(
+            is_compatible=False,
+            model_path=draft_dir / "openvino_model.xml",
+            detected_architecture="3720",
+            rejection_reason="Found asymmetric u4 dequantize ops",
+        )
+
+        def refuse_gpu(path: str, device: str, **kwargs: object) -> MagicMock:
+            if device == "GPU":
+                raise RuntimeError("GPU compiler refused the draft graph")
+            return MagicMock(name=f"draft-{device}")
+
+        engine = HybridSpeculativeEngine()
+        with patch("arc_runner.engine.npu_adapter.NpuModelAdapter.inspect_model_compatibility", return_value=mock_report):
+            with patch("openvino_genai.draft_model", side_effect=refuse_gpu):
+                with patch("openvino_genai.LLMPipeline", return_value=MagicMock()):
+                    engine.load_model(str(target_dir), speculative_config=spec_config, device="GPU")
+
                     assert engine._draft_device == "CPU"
-                    mock_ov_draft.assert_called_once_with(str(draft_dir), "CPU")
+                    assert "GPU" in engine.draft_fallback_reason
 
     def test_should_reject_missing_target_model_n_spec_3(self, tmp_path: Path) -> None:
         """N-SPEC-3: Verify non-existent target model path raises ModelNotFoundError immediately."""

@@ -1,6 +1,7 @@
 """Guard: logger calls in src must only use keywords that stdlib logging accepts (structured fields go in extra=)."""
 
 import ast
+import logging
 from pathlib import Path
 from typing import List
 
@@ -46,3 +47,20 @@ def test_src_logger_calls_use_only_stdlib_logging_keywords_ok() -> None:
         if found:
             offenders[str(path.relative_to(SRC_ROOT))] = found
     assert offenders == {}, offenders
+
+
+def test_setup_logging_sends_console_records_to_stderr_not_stdout(tmp_path, capsys) -> None:
+    """Logs must not share stdout with --json output.
+
+    Every CLI command with --json prints a document to stdout. The Rich console handler used to
+    write to stdout, so a single WARNING (for example the transpiler's graph-synthesizer fallback)
+    was prepended to the JSON and made it unparseable; tests/test_transpiler.py saw exactly that
+    once another test had configured logging first.
+    """
+    from arc_runner.core.logging import setup_logging
+
+    setup_logging(level="WARNING", log_file=tmp_path / "arc.log")
+    logging.getLogger("arc_runner.quant.transpiler").warning("graph synthesizer fallback")
+    captured = capsys.readouterr()
+    assert "graph synthesizer fallback" not in captured.out
+    assert "graph synthesizer fallback" in captured.err

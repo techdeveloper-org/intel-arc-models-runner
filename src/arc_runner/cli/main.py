@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 import sys
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from rich.console import Console
 from rich.panel import Panel
@@ -120,6 +120,41 @@ def render_devices_dashboard(topology: SystemTopology, console: Optional[Console
     status_lines.append(f"[bold dim]Fallback Degradation Chain:[/bold dim] {fallback_str}")
 
     c.print(Panel("\n".join(status_lines), title="System Readiness Status", border_style="green" if topology.has_intel_arc else "yellow"))
+
+
+def render_doctor_report(report: Any, console: Optional[Console] = None) -> None:
+    """Render the pre-flight report as a table with the remediation for each problem.
+
+    Args:
+        report: DoctorReport returned by arc_runner.cli.doctor.run_checks.
+        console: Optional Rich console instance for rendering.
+    """
+    c = console or Console()
+    colours = {"ok": "green", "warn": "yellow", "fail": "red", "unknown": "dim"}
+    marks = {"ok": "\u2714", "warn": "!", "fail": "\u2716", "unknown": "?"}
+    header_text = (
+        f"[bold cyan]Intel Arc Models Runner[/bold cyan] [dim]v{report.arc_runner}[/dim]\n"
+        f"[dim]Python {report.python} | {report.platform}[/dim]"
+    )
+    c.print(Panel(header_text, title="Pre-flight checks", border_style="cyan"))
+
+    table = Table(show_header=True, header_style="bold magenta")
+    table.add_column("", width=2)
+    table.add_column("Check", style="bold white", min_width=22)
+    table.add_column("Observed", min_width=40)
+    for result in report.results:
+        colour = colours.get(result.status, "white")
+        table.add_row(f"[{colour}]{marks.get(result.status, '?')}[/{colour}]", result.name, result.detail)
+    c.print(table)
+
+    fixes = [r for r in report.results if r.fix and r.status != "ok"]
+    if fixes:
+        lines = [f"[bold]{r.name}:[/bold] {r.fix}" for r in fixes]
+        c.print(Panel("\n".join(lines), title="What to do", border_style="yellow"))
+
+    counts = report.counts
+    summary = f"{counts['ok']} ok, {counts['warn']} warn, {counts['fail']} fail, {counts['unknown']} unknown"
+    c.print(Panel(summary, title="Summary", border_style="red" if counts["fail"] else "green"))
 
 
 def _is_loopback_host(host: str) -> bool:
@@ -1688,6 +1723,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     devices_parser = subparsers.add_parser("devices", help="Discover and report Intel Arc GPUs, NPUs, and CPUs")
     devices_parser.add_argument("--json", action="store_true", help="Output topology report in JSON format")
 
+    doctor_parser = subparsers.add_parser("doctor", help="Pre-flight check of the interpreter, OpenVINO wheels, Level Zero and models")
+    doctor_parser.add_argument("--json", action="store_true", help="Output the report in JSON format")
+    doctor_parser.add_argument("--model-dir", help="Directory of OpenVINO IR models to inspect")
+
     serve_parser = subparsers.add_parser("serve", help="Start high-throughput daemon server on port 11434")
     serve_parser.add_argument("--host", default=DEFAULT_HOST, help=f"Host interface to bind (default: {DEFAULT_HOST})")
     serve_parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Port number to listen on (default: {DEFAULT_PORT})")
@@ -2054,6 +2093,16 @@ def main(argv: Optional[List[str]] = None) -> int:
         else:
             render_devices_dashboard(topology)
         return 0
+
+    if args.command == "doctor":
+        from arc_runner.cli.doctor import run_checks
+
+        report = run_checks()
+        if args.json:
+            print(json.dumps(report.as_dict(), indent=2))
+        else:
+            render_doctor_report(report, console)
+        return report.exit_code
 
     parser.print_help()
     return 0

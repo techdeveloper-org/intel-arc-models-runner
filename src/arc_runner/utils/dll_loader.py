@@ -89,6 +89,35 @@ def discover_openvino_runtime_paths() -> List[str]:
     return paths
 
 
+def _system_level_zero_loader_present() -> bool:
+    """Report whether Windows already has the Level Zero loader in a system-wide location.
+
+    Returns:
+        bool: True when the System32 directory holds ze_loader.dll.
+    """
+    system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    return os.path.isfile(os.path.join(system32, "ze_loader.dll"))
+
+
+def _shadows_system_loader(directory: str) -> bool:
+    """Decide whether a driver directory would shadow the system Level Zero loader.
+
+    Windows keeps every installed driver package under DriverStore, so several ze_loader.dll
+    copies coexist. Adding one of those directories as a DLL directory made ctypes resolve a
+    stale loader whose zeInit threw a C++ exception (0xe06d7363) or blocked, after which
+    scripts/probe_hardware.py timed out. The system loader wins whenever it exists.
+
+    Args:
+        directory: Candidate driver or runtime directory.
+
+    Returns:
+        bool: True if the directory holds ze_loader.dll while the system copy exists.
+    """
+    if not _system_level_zero_loader_present():
+        return False
+    return os.path.isfile(os.path.join(directory, "ze_loader.dll"))
+
+
 def initialize_windows_dll_environment() -> List[str]:
     """Register all Intel driver and OpenVINO runtime directories on Windows.
 
@@ -122,6 +151,9 @@ def initialize_windows_dll_environment() -> List[str]:
 
     registered: List[str] = []
     for directory in candidate_paths:
+        if _shadows_system_loader(directory):
+            logger.debug("Driver directory left unregistered to keep the system Level Zero loader", extra={"directory": directory})
+            continue
         try:
             os.add_dll_directory(directory)
             registered.append(directory)

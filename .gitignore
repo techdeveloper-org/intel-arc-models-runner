@@ -73,3 +73,6 @@ htmlcov/
 # Antigravity & OS files
 .DS_Store
 Thumbs.db
+
+# Local working logs (scratch/logs)
+scratch/logs/

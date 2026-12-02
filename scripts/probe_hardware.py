@@ -62,7 +62,7 @@ def level_zero_devices() -> Any:
         Any: List of {driver, type, device_id, name} records.
     """
     sys.path.insert(0, str(REPO_ROOT / "src"))
-    from arc_runner.devices.sysman import LevelZeroSysman, _ZeDeviceProps, zes_preinit
+    from arc_runner.devices.sysman import LevelZeroSysman, _ZeDeviceProps, loaded_loader, zes_preinit
 
     zes_preinit()
 
@@ -70,7 +70,7 @@ def level_zero_devices() -> Any:
     lib = None
     for name in lib_names:
         try:
-            lib = ctypes.CDLL(name)
+            lib = loaded_loader(name)
             break
         except OSError:
             continue
