@@ -50,7 +50,12 @@ dependencies = [
     "httpx>=0.27.0",
     "numpy>=1.24.0",
     "Pillow>=10.0.0",
-    "opencv-python-headless>=4.9.0"
+    "opencv-python-headless>=4.9.0",
+    "psutil>=5.9.0",
+    "requests>=2.31.0",
+    "starlette>=0.36.0",
+    "typing-extensions>=4.9.0",
+    "huggingface-hub>=0.23.0"
 ]
 
 [project.urls]
@@ -60,6 +65,16 @@ Repository = "https://github.com/techdeveloper-org/intel-arc-models-runner.git"
 Issues = "https://github.com/techdeveloper-org/intel-arc-models-runner/issues"
 
 [project.optional-dependencies]
+# GGUF tokenizer rebuild (quant/tokenizer_artifacts.py imports these lazily).
+gguf = [
+    "transformers>=4.36.0",
+    "tokenizers>=0.15.0"
+]
+# Video export falls back to OpenCV when imageio is absent, so it is optional.
+video = [
+    "imageio>=2.34.0",
+    "imageio-ffmpeg>=0.4.9"
+]
 dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.23.0",
