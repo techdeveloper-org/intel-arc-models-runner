@@ -10,9 +10,9 @@ Measured on 2026-12-02 on Windows 11 (Intel Core Ultra 5 125H, Arc iGPU, AI Boos
 
 | Command | Result |
 |:--|:--|
-| `pytest --collect-only` | 2747 tests collected |
-| `pytest -m "not hardware" --collect-only` | 2723 collected, 24 deselected (hardware-marked) |
-| `pytest -m "not hardware"` | **2719 passed, 4 skipped, 0 failed** (about 6 min) |
+| `pytest --collect-only` | 2749 tests collected |
+| `pytest -m "not hardware" --collect-only` | 2725 collected, 24 deselected (hardware-marked) |
+| `pytest -m "not hardware"` | **2721 passed, 4 skipped, 0 failed** (about 6 min) |
 | `pytest -m hardware` | **not run for this count**; the 24 hardware-marked tests (21 in `tests/integration/test_real_hardware.py`, 2 in `tests/test_plan_gap_tests.py`, 1 in `tests/test_engine_compile_cache_warmup.py`) are reported as not run, never as passed |
 
 The 4 skipped tests on this machine: two sanitizer harnesses in `tests/test_native_bounds.py` (mingw has no `libasan`), one POSIX-only `.so` build in the same module, and `tests/test_review_fixes_native.py:143` (needs `/proc`). The suite is still growing, so the numbers drift; always quote the date and the command.
@@ -57,107 +57,108 @@ tests; hardware-marked tests are collected here and reported as not run in the s
 | 24 | `tests/test_concurrency_correctness.py` | 10 | acceptance tests for WP-CONC Concurrency Correctness Criteria (CCC-1..CCC-10) |
 | 25 | `tests/test_context_window.py` | 103 | context window resolution (env, model config, default), KV geometry and wiring tests. No real model |
 | 26 | `tests/test_continuous_batcher.py` | 9 | triad test suite for Continuous In-Flight Batching, Paged Attention and Proofs M10, M11, M12, M13, M17 |
-| 27 | `tests/test_device_errors.py` | 23 | red-first tests for WP-07: classify_device_error() and fallback handler behaviour |
-| 28 | `tests/test_device_stager.py` | 13 | layer staging into Level Zero USM: fake-bridge logic tests and a fake-loader integration test |
-| 29 | `tests/test_devices.py` | 8 | unit tests for hardware device detector and topology models |
-| 30 | `tests/test_dll_loader.py` | 8 | unit tests for Windows DLL pre-flight loader |
-| 31 | `tests/test_docker_container_triad.py` | 11 | triad test suite for Docker containerization and Ubuntu 24.04 runtime deployment |
-| 32 | `tests/test_docs_sync_scripts.py` | 10 | tests for the documentation drift checkers and the diagram generator |
-| 33 | `tests/test_doctor.py` | 21 | unit tests for the arc-runner doctor pre-flight checks |
-| 34 | `tests/test_embeddings.py` | 13 | triad test suite for Intel NPU/GPU vector embeddings and mathematical proofs (M1, M2, M3, M4, M14) |
-| 35 | `tests/test_engine.py` | 38 | unit tests for inference engines, KV-cache manager, and token streaming |
-| 36 | `tests/test_engine_compile_cache_warmup.py` | 71 | wP-12a tests: device-keyed absolute compile cache and opt-in warmup for the OpenVINO engine |
-| 37 | `tests/test_engine_context_and_kv.py` | 15 | slice S-D tests: context window enforcement, single pipeline call form, and gated KV precision |
-| 38 | `tests/test_faithfulness_guard_triad.py` | 17 | triad test suite for FaithfulnessGuard adhering to Enterprise standards |
-| 39 | `tests/test_flash_stream_ring.py` | 32 | slice S-C tests: direct-mapped ring slots, single-load guarantee, safe shutdown, and view lifetime |
-| 40 | `tests/test_flash_stream_triad.py` | 14 | exhaustive 14-test triad suite for bare-metal flash-stream heterogeneous engine |
-| 41 | `tests/test_generation_config_build.py` | 14 | building native generation configs must fail loud instead of silently using defaults |
-| 42 | `tests/test_gguf_parser.py` | 10 | exhaustive 10-test triad suite for binary GGUF container parsing |
-| 43 | `tests/test_gguf_tokenizer_artifacts.py` | 6 | tokenizer artifact synthesis: an uncapped, per-model tokenizer built from GGUF metadata |
-| 44 | `tests/test_gguf_untrusted_input.py` | 20 | slice S-B tests: the GGUF parser must reject hostile length fields without crashing or exhausting memory |
-| 45 | `tests/test_graph_builder_triad.py` | 21 | triad test suite for OpenVINOGraphSynthesizer adhering to Enterprise standards |
-| 46 | `tests/test_harness_common.py` | 11 | shared helpers for the live benchmark scripts |
-| 47 | `tests/test_harness_protocol.py` | 25 | mETHOD.md protocol pieces in the harness: converged warmup, interleaving, pre-checks, series quality |
-| 48 | `tests/test_health_route.py` | 5 | gET /health liveness route: exact body, no auth, no model access |
-| 49 | `tests/test_honesty_no_fabrication.py` | 15 | slice S-A regression tests: telemetry and benchmark output must never contain invented values |
-| 50 | `tests/test_hub.py` | 12 | exhaustive 12-test triad suite for Model Hub, Curated Registry, and Lifecycle Management |
-| 51 | `tests/test_hub_checksum.py` | 6 | tM-10 tests: the downloader's checksum step is a real comparison against remote hashes, or it is not claimed |
-| 52 | `tests/test_image_engine.py` | 25 | triad test suite for Text-to-Image Generation Engine and Proofs M73 through M93 |
-| 53 | `tests/test_kv_quality.py` | 17 | u8 KV-cache quality gate: greedy generations at two precisions must agree for a minimum prefix |
-| 54 | `tests/test_lazy_imports.py` | 16 | wP-15: lazy-import gate -- arc_runner package must not load heavy modules on bare import |
-| 55 | `tests/test_level_zero_bridge.py` | 31 | slice S-D tests: Level Zero bridge and Sysman against a fake Level Zero loader (no hardware needed) |
-| 56 | `tests/test_live_benchmark_scripts.py` | 27 | the live benchmark scripts measure real engine calls, flag fallbacks, and never simulate |
-| 57 | `tests/test_logging_call_contract.py` | 3 | guard: logger calls in src must only use keywords that stdlib logging accepts (structured fields go in extra=) |
-| 58 | `tests/test_lora.py` | 16 | triad test suite for Intel Arc GPU Multi-LoRA Adapter Engine and Mathematical Proofs |
-| 59 | `tests/test_lora_api.py` | 10 | triad test suite for LoRA Adapter REST API Endpoints and Dynamic Blending Routes |
-| 60 | `tests/test_math_transforms_triad.py` | 21 | triad test suite for QuantizationMathEngine adhering to Enterprise standards |
-| 61 | `tests/test_media_correctness.py` | 13 | wP-06 media correctness tests: H-11 (24-bit WAV rejection) and H-10 (VLM streaming) |
-| 62 | `tests/test_media_routes_and_ui.py` | 11 | test suite for Audio & Voice and Vision & Video media endpoints and UI elements |
-| 63 | `tests/test_model_manager.py` | 12 | red-first tests for WP-05: engine_key(), unload() for all engine kinds, _meta_lock |
-| 64 | `tests/test_model_paths.py` | 4 | unit and integration test suite for OS-aware ModelPathProvider |
-| 65 | `tests/test_model_transpiler.py` | 7 | unit, negative, and edge-case triad tests for HardwareCompatibilityTranspiler |
-| 66 | `tests/test_multimodal_orchestrator.py` | 7 | triad integration tests for StudioPipeline and MultiModelCoBenchmarker |
-| 67 | `tests/test_native_acceleration_triad.py` | 15 | testing Triad for native system acceleration, governor, telemetry, and USM ring buffer |
-| 68 | `tests/test_native_bounds.py` | 51 | slice S-B tests: native bounds validation, ABI/sidecar gating, build script, and C sanitizer harness |
-| 69 | `tests/test_native_system_layer.py` | 26 | triad test suite covering native C acceleration layer and Level Zero USM integration |
-| 70 | `tests/test_nextgen_orchestration_triad.py` | 42 | triad Test Suite for Next-Gen Autonomous Multi-Modal Orchestration (Milestones 14.1 - 14.7) |
-| 71 | `tests/test_nonllm_runners.py` | 14 | runners that turn real engine calls into schema-v1 samples for embeddings, VLM, audio, image and video |
-| 72 | `tests/test_npu_adapter.py` | 9 | unit, negative, and edge-case triad tests for Intel NPU Model Adapter and Pre-Flight Verifier |
-| 73 | `tests/test_npu_graph_rewriter.py` | 50 | unit and regression test suite for NpuGraphRewriter |
-| 74 | `tests/test_npu_prompt_cap.py` | 15 | red-first tests for WP-17 17b: PromptCapExceededError and NPU prompt cap enforcement |
-| 75 | `tests/test_npu_weight_conversion.py` | 27 | tests for zero-point removal in NpuGraphRewriter on synthetic weight-compression graphs |
-| 76 | `tests/test_ollama_client_triad.py` | 20 | triad test suite for OllamaRegistryClient adhering to Enterprise standards |
-| 77 | `tests/test_ollama_fallback_and_paths.py` | 11 | triad tests for unified model paths, Hugging Face -> Ollama fallback, and GGUF packaging |
-| 78 | `tests/test_ollama_importer.py` | 8 | exhaustive 8-test triad suite for local Ollama model discovery and GGUF bridge |
-| 79 | `tests/test_perf_metric_shapes.py` | 10 | openVINO GenAI builds return perf durations as MeanStdPair objects, dicts or plain floats |
-| 80 | `tests/test_perf_optimizations.py` | 7 | acceptance tests for WP-PERF Performance Optimization Criteria (PCC-1..PCC-8) |
-| 81 | `tests/test_plan_gap_tests.py` | 9 | tests that close gaps found by auditing the master plan's test list against the repository |
-| 82 | `tests/test_power_meter.py` | 9 | powerMeter: package energy and average power measured around a workload via Sysman counters |
-| 83 | `tests/test_pybind_bridge.py` | 5 | tests for pybind11 native binding and ABI version 4 (WP-06 CC-1..CC-5) |
-| 84 | `tests/test_pypi_packaging_triad.py` | 11 | triad test suite for PyPI standalone binary wheel packaging and distribution |
-| 85 | `tests/test_real_models_summary.py` | 3 | the real-models live script prints only measured values or states them absent |
-| 86 | `tests/test_review_fixes_native.py` | 11 | regression tests for defects found by the independent C and driver reviews (R01, R09) |
-| 87 | `tests/test_serial_worker.py` | 43 | wP-03 tests: serial inference worker, stream bridge, load-phase wrapping, health, shutdown |
-| 88 | `tests/test_serve_config_error.py` | 21 | `arc-runner serve` turns an invalid ARC_CONTEXT_WINDOW into a one-line error before any model load |
-| 89 | `tests/test_server.py` | 24 | exhaustive 24-test triad test suite for Phase 5 FastAPI Daemon Server |
-| 90 | `tests/test_server_hardening.py` | 122 | server hardening: Host validation (DNS rebinding), browser CSRF guards, open paths, request-id hygiene, path leakage |
-| 91 | `tests/test_server_security.py` | 39 | server and hub hardening: path traversal, CORS, optional API key, GGUF path policy (R02 TM-01..05, R03 F1-F3) |
-| 92 | `tests/test_silicon_profiles.py` | 5 | unit, negative, and edge-case triad tests for SiliconProfiler and SiliconTier classification |
-| 93 | `tests/test_silicon_telemetry_triad.py` | 14 | triad test suite for SiliconTelemetryLogger and SiliconBottleneckAnalyzer |
-| 94 | `tests/test_slide_compositor_triad.py` | 38 | triad Test Suite for EducationalSlideCompositor and Visual Synthesis in Arc MultiModal Studio |
-| 95 | `tests/test_speculative.py` | 25 | unit tests for the heterogeneous dual-silicon speculative decoding engine |
-| 96 | `tests/test_speculative_npu_routing.py` | 6 | unit, negative, and edge-case triad tests for Heterogeneous NPU-GPU Speculative Execution |
-| 97 | `tests/test_speculative_safeguards.py` | 5 | unit test suite validating hardware safeguards in HybridSpeculativeEngine |
-| 98 | `tests/test_speculative_triad.py` | 25 | comprehensive test triad for speculative decoding and OpenVINO performance optimizations |
-| 99 | `tests/test_stability_guard_triad.py` | 17 | triad test suite for StabilityGuard adhering to Enterprise standards |
-| 100 | `tests/test_stream_telemetry_math.py` | 4 | unit and mathematical invariant tests for StreamTelemetryTracker |
-| 101 | `tests/test_streamer_review_fixes.py` | 5 | regression tests for the ring-buffer defects found by the TLA+ review (R05 S1-S4) |
-| 102 | `tests/test_studio_director.py` | 8 | triad unit tests for StudioDirector LLM Agent and JSON AST Auto-Repair |
-| 103 | `tests/test_studio_models.py` | 14 | triad unit tests for Arc MultiModal Studio data models and USM Zero-Copy Bridge |
-| 104 | `tests/test_studio_muxer.py` | 5 | triad unit tests for StudioTimelineCompositor, Muxer, and Pacing Convergence Loop |
-| 105 | `tests/test_studio_routes.py` | 5 | triad unit tests for Arc MultiModal Studio FastAPI routes |
-| 106 | `tests/test_studio_ui_triad.py` | 33 | exhaustive 33-Scenario Triad Test Suite for Arc MultiModal Studio Web UI (Tab 7) |
-| 107 | `tests/test_studio_workers.py` | 7 | triad unit tests for StudioAudioWorker and StudioVisualWorker |
-| 108 | `tests/test_sysman_telemetry.py` | 17 | sysman power, frequency and device-memory telemetry against a fake Level Zero Sysman loader |
-| 109 | `tests/test_system_governor.py` | 12 | comprehensive unit and edge test suite for WindowsSystemGovernor and ServicePauseContext |
-| 110 | `tests/test_telemetry_details.py` | 8 | slice S-D tests: documented-counter telemetry, tokenizer ids, and labelling of the synthetic flash pipeline |
-| 111 | `tests/test_thermal_monitor.py` | 5 | acceptance tests for WP-07 ThermalMonitor and ThrottlePolicy (CC-1..CC-5) |
-| 112 | `tests/test_tier_failures.py` | 6 | tiers that fail on the device (for example CL_OUT_OF_RESOURCES on an iGPU) are recorded, never faked |
-| 113 | `tests/test_token_accounting.py` | 16 | wP-14 engine-side token accounting tests |
-| 114 | `tests/test_transpiler.py` | 18 | triad test suite for Local GGUF to OpenVINO IR Transpiler and Proofs M7, M8, M9, M20 |
-| 115 | `tests/test_transpiler_stream.py` | 14 | triad test suite for GGUF Transpiler Streaming Engine and Proofs M15-M20, P1-P6 |
-| 116 | `tests/test_transpiler_xml_escape.py` | 6 | tM-09 tests: file-controlled names must never become live XML in the generated IR |
-| 117 | `tests/test_ui_design_tokens.py` | 5 | unit tests for CSS design tokens mathematical compliance |
-| 118 | `tests/test_ui_endpoints.py` | 24 | exhaustive triad test suite for embedded Intel Arc Model Studio Web UI |
-| 119 | `tests/test_ui_proof_purge.py` | 4 | automated test suite verifying complete eradication of fabricated proof claims |
-| 120 | `tests/test_usage_honesty.py` | 14 | token usage on the wire is engine-reported or absent, never a word count presented as tokens |
-| 121 | `tests/test_video_engine.py` | 25 | triad test suite for Text-to-Video Generation Engine and Proofs M94 through M114 |
-| 122 | `tests/test_vision.py` | 9 | triad test suite for Multimodal Vision-Language Model Engine and Proofs M5, M6, M18 |
-| 123 | `tests/test_workload_claim_gates.py` | 24 | claim gates for VLM and audio workloads, and the document-level claim check |
-| 124 | `tests/test_workloads.py` | 9 | shared harness for non-LLM benchmark workloads: timing, power, samples, schema-v1 export |
-| 125 | `tests/test_zero_point_math.py` | 28 | tests for the pure zero-point math used by the NPU graph rewriter |
+| 27 | `tests/test_declared_dependencies.py` | 2 | every third-party module imported by the package must be declared in pyproject.toml |
+| 28 | `tests/test_device_errors.py` | 23 | red-first tests for WP-07: classify_device_error() and fallback handler behaviour |
+| 29 | `tests/test_device_stager.py` | 13 | layer staging into Level Zero USM: fake-bridge logic tests and a fake-loader integration test |
+| 30 | `tests/test_devices.py` | 8 | unit tests for hardware device detector and topology models |
+| 31 | `tests/test_dll_loader.py` | 8 | unit tests for Windows DLL pre-flight loader |
+| 32 | `tests/test_docker_container_triad.py` | 11 | triad test suite for Docker containerization and Ubuntu 24.04 runtime deployment |
+| 33 | `tests/test_docs_sync_scripts.py` | 10 | tests for the documentation drift checkers and the diagram generator |
+| 34 | `tests/test_doctor.py` | 21 | unit tests for the arc-runner doctor pre-flight checks |
+| 35 | `tests/test_embeddings.py` | 13 | triad test suite for Intel NPU/GPU vector embeddings and mathematical proofs (M1, M2, M3, M4, M14) |
+| 36 | `tests/test_engine.py` | 38 | unit tests for inference engines, KV-cache manager, and token streaming |
+| 37 | `tests/test_engine_compile_cache_warmup.py` | 71 | wP-12a tests: device-keyed absolute compile cache and opt-in warmup for the OpenVINO engine |
+| 38 | `tests/test_engine_context_and_kv.py` | 15 | slice S-D tests: context window enforcement, single pipeline call form, and gated KV precision |
+| 39 | `tests/test_faithfulness_guard_triad.py` | 17 | triad test suite for FaithfulnessGuard adhering to Enterprise standards |
+| 40 | `tests/test_flash_stream_ring.py` | 32 | slice S-C tests: direct-mapped ring slots, single-load guarantee, safe shutdown, and view lifetime |
+| 41 | `tests/test_flash_stream_triad.py` | 14 | exhaustive 14-test triad suite for bare-metal flash-stream heterogeneous engine |
+| 42 | `tests/test_generation_config_build.py` | 14 | building native generation configs must fail loud instead of silently using defaults |
+| 43 | `tests/test_gguf_parser.py` | 10 | exhaustive 10-test triad suite for binary GGUF container parsing |
+| 44 | `tests/test_gguf_tokenizer_artifacts.py` | 6 | tokenizer artifact synthesis: an uncapped, per-model tokenizer built from GGUF metadata |
+| 45 | `tests/test_gguf_untrusted_input.py` | 20 | slice S-B tests: the GGUF parser must reject hostile length fields without crashing or exhausting memory |
+| 46 | `tests/test_graph_builder_triad.py` | 21 | triad test suite for OpenVINOGraphSynthesizer adhering to Enterprise standards |
+| 47 | `tests/test_harness_common.py` | 11 | shared helpers for the live benchmark scripts |
+| 48 | `tests/test_harness_protocol.py` | 25 | mETHOD.md protocol pieces in the harness: converged warmup, interleaving, pre-checks, series quality |
+| 49 | `tests/test_health_route.py` | 5 | gET /health liveness route: exact body, no auth, no model access |
+| 50 | `tests/test_honesty_no_fabrication.py` | 15 | slice S-A regression tests: telemetry and benchmark output must never contain invented values |
+| 51 | `tests/test_hub.py` | 12 | exhaustive 12-test triad suite for Model Hub, Curated Registry, and Lifecycle Management |
+| 52 | `tests/test_hub_checksum.py` | 6 | tM-10 tests: the downloader's checksum step is a real comparison against remote hashes, or it is not claimed |
+| 53 | `tests/test_image_engine.py` | 25 | triad test suite for Text-to-Image Generation Engine and Proofs M73 through M93 |
+| 54 | `tests/test_kv_quality.py` | 17 | u8 KV-cache quality gate: greedy generations at two precisions must agree for a minimum prefix |
+| 55 | `tests/test_lazy_imports.py` | 16 | wP-15: lazy-import gate -- arc_runner package must not load heavy modules on bare import |
+| 56 | `tests/test_level_zero_bridge.py` | 31 | slice S-D tests: Level Zero bridge and Sysman against a fake Level Zero loader (no hardware needed) |
+| 57 | `tests/test_live_benchmark_scripts.py` | 27 | the live benchmark scripts measure real engine calls, flag fallbacks, and never simulate |
+| 58 | `tests/test_logging_call_contract.py` | 3 | guard: logger calls in src must only use keywords that stdlib logging accepts (structured fields go in extra=) |
+| 59 | `tests/test_lora.py` | 16 | triad test suite for Intel Arc GPU Multi-LoRA Adapter Engine and Mathematical Proofs |
+| 60 | `tests/test_lora_api.py` | 10 | triad test suite for LoRA Adapter REST API Endpoints and Dynamic Blending Routes |
+| 61 | `tests/test_math_transforms_triad.py` | 21 | triad test suite for QuantizationMathEngine adhering to Enterprise standards |
+| 62 | `tests/test_media_correctness.py` | 13 | wP-06 media correctness tests: H-11 (24-bit WAV rejection) and H-10 (VLM streaming) |
+| 63 | `tests/test_media_routes_and_ui.py` | 11 | test suite for Audio & Voice and Vision & Video media endpoints and UI elements |
+| 64 | `tests/test_model_manager.py` | 12 | red-first tests for WP-05: engine_key(), unload() for all engine kinds, _meta_lock |
+| 65 | `tests/test_model_paths.py` | 4 | unit and integration test suite for OS-aware ModelPathProvider |
+| 66 | `tests/test_model_transpiler.py` | 7 | unit, negative, and edge-case triad tests for HardwareCompatibilityTranspiler |
+| 67 | `tests/test_multimodal_orchestrator.py` | 7 | triad integration tests for StudioPipeline and MultiModelCoBenchmarker |
+| 68 | `tests/test_native_acceleration_triad.py` | 15 | testing Triad for native system acceleration, governor, telemetry, and USM ring buffer |
+| 69 | `tests/test_native_bounds.py` | 51 | slice S-B tests: native bounds validation, ABI/sidecar gating, build script, and C sanitizer harness |
+| 70 | `tests/test_native_system_layer.py` | 26 | triad test suite covering native C acceleration layer and Level Zero USM integration |
+| 71 | `tests/test_nextgen_orchestration_triad.py` | 42 | triad Test Suite for Next-Gen Autonomous Multi-Modal Orchestration (Milestones 14.1 - 14.7) |
+| 72 | `tests/test_nonllm_runners.py` | 14 | runners that turn real engine calls into schema-v1 samples for embeddings, VLM, audio, image and video |
+| 73 | `tests/test_npu_adapter.py` | 9 | unit, negative, and edge-case triad tests for Intel NPU Model Adapter and Pre-Flight Verifier |
+| 74 | `tests/test_npu_graph_rewriter.py` | 50 | unit and regression test suite for NpuGraphRewriter |
+| 75 | `tests/test_npu_prompt_cap.py` | 15 | red-first tests for WP-17 17b: PromptCapExceededError and NPU prompt cap enforcement |
+| 76 | `tests/test_npu_weight_conversion.py` | 27 | tests for zero-point removal in NpuGraphRewriter on synthetic weight-compression graphs |
+| 77 | `tests/test_ollama_client_triad.py` | 20 | triad test suite for OllamaRegistryClient adhering to Enterprise standards |
+| 78 | `tests/test_ollama_fallback_and_paths.py` | 11 | triad tests for unified model paths, Hugging Face -> Ollama fallback, and GGUF packaging |
+| 79 | `tests/test_ollama_importer.py` | 8 | exhaustive 8-test triad suite for local Ollama model discovery and GGUF bridge |
+| 80 | `tests/test_perf_metric_shapes.py` | 10 | openVINO GenAI builds return perf durations as MeanStdPair objects, dicts or plain floats |
+| 81 | `tests/test_perf_optimizations.py` | 7 | acceptance tests for WP-PERF Performance Optimization Criteria (PCC-1..PCC-8) |
+| 82 | `tests/test_plan_gap_tests.py` | 9 | tests that close gaps found by auditing the master plan's test list against the repository |
+| 83 | `tests/test_power_meter.py` | 9 | powerMeter: package energy and average power measured around a workload via Sysman counters |
+| 84 | `tests/test_pybind_bridge.py` | 5 | tests for pybind11 native binding and ABI version 4 (WP-06 CC-1..CC-5) |
+| 85 | `tests/test_pypi_packaging_triad.py` | 11 | triad test suite for PyPI standalone binary wheel packaging and distribution |
+| 86 | `tests/test_real_models_summary.py` | 3 | the real-models live script prints only measured values or states them absent |
+| 87 | `tests/test_review_fixes_native.py` | 11 | regression tests for defects found by the independent C and driver reviews (R01, R09) |
+| 88 | `tests/test_serial_worker.py` | 43 | wP-03 tests: serial inference worker, stream bridge, load-phase wrapping, health, shutdown |
+| 89 | `tests/test_serve_config_error.py` | 21 | `arc-runner serve` turns an invalid ARC_CONTEXT_WINDOW into a one-line error before any model load |
+| 90 | `tests/test_server.py` | 24 | exhaustive 24-test triad test suite for Phase 5 FastAPI Daemon Server |
+| 91 | `tests/test_server_hardening.py` | 122 | server hardening: Host validation (DNS rebinding), browser CSRF guards, open paths, request-id hygiene, path leakage |
+| 92 | `tests/test_server_security.py` | 39 | server and hub hardening: path traversal, CORS, optional API key, GGUF path policy (R02 TM-01..05, R03 F1-F3) |
+| 93 | `tests/test_silicon_profiles.py` | 5 | unit, negative, and edge-case triad tests for SiliconProfiler and SiliconTier classification |
+| 94 | `tests/test_silicon_telemetry_triad.py` | 14 | triad test suite for SiliconTelemetryLogger and SiliconBottleneckAnalyzer |
+| 95 | `tests/test_slide_compositor_triad.py` | 38 | triad Test Suite for EducationalSlideCompositor and Visual Synthesis in Arc MultiModal Studio |
+| 96 | `tests/test_speculative.py` | 25 | unit tests for the heterogeneous dual-silicon speculative decoding engine |
+| 97 | `tests/test_speculative_npu_routing.py` | 6 | unit, negative, and edge-case triad tests for Heterogeneous NPU-GPU Speculative Execution |
+| 98 | `tests/test_speculative_safeguards.py` | 5 | unit test suite validating hardware safeguards in HybridSpeculativeEngine |
+| 99 | `tests/test_speculative_triad.py` | 25 | comprehensive test triad for speculative decoding and OpenVINO performance optimizations |
+| 100 | `tests/test_stability_guard_triad.py` | 17 | triad test suite for StabilityGuard adhering to Enterprise standards |
+| 101 | `tests/test_stream_telemetry_math.py` | 4 | unit and mathematical invariant tests for StreamTelemetryTracker |
+| 102 | `tests/test_streamer_review_fixes.py` | 5 | regression tests for the ring-buffer defects found by the TLA+ review (R05 S1-S4) |
+| 103 | `tests/test_studio_director.py` | 8 | triad unit tests for StudioDirector LLM Agent and JSON AST Auto-Repair |
+| 104 | `tests/test_studio_models.py` | 14 | triad unit tests for Arc MultiModal Studio data models and USM Zero-Copy Bridge |
+| 105 | `tests/test_studio_muxer.py` | 5 | triad unit tests for StudioTimelineCompositor, Muxer, and Pacing Convergence Loop |
+| 106 | `tests/test_studio_routes.py` | 5 | triad unit tests for Arc MultiModal Studio FastAPI routes |
+| 107 | `tests/test_studio_ui_triad.py` | 33 | exhaustive 33-Scenario Triad Test Suite for Arc MultiModal Studio Web UI (Tab 7) |
+| 108 | `tests/test_studio_workers.py` | 7 | triad unit tests for StudioAudioWorker and StudioVisualWorker |
+| 109 | `tests/test_sysman_telemetry.py` | 17 | sysman power, frequency and device-memory telemetry against a fake Level Zero Sysman loader |
+| 110 | `tests/test_system_governor.py` | 12 | comprehensive unit and edge test suite for WindowsSystemGovernor and ServicePauseContext |
+| 111 | `tests/test_telemetry_details.py` | 8 | slice S-D tests: documented-counter telemetry, tokenizer ids, and labelling of the synthetic flash pipeline |
+| 112 | `tests/test_thermal_monitor.py` | 5 | acceptance tests for WP-07 ThermalMonitor and ThrottlePolicy (CC-1..CC-5) |
+| 113 | `tests/test_tier_failures.py` | 6 | tiers that fail on the device (for example CL_OUT_OF_RESOURCES on an iGPU) are recorded, never faked |
+| 114 | `tests/test_token_accounting.py` | 16 | wP-14 engine-side token accounting tests |
+| 115 | `tests/test_transpiler.py` | 18 | triad test suite for Local GGUF to OpenVINO IR Transpiler and Proofs M7, M8, M9, M20 |
+| 116 | `tests/test_transpiler_stream.py` | 14 | triad test suite for GGUF Transpiler Streaming Engine and Proofs M15-M20, P1-P6 |
+| 117 | `tests/test_transpiler_xml_escape.py` | 6 | tM-09 tests: file-controlled names must never become live XML in the generated IR |
+| 118 | `tests/test_ui_design_tokens.py` | 5 | unit tests for CSS design tokens mathematical compliance |
+| 119 | `tests/test_ui_endpoints.py` | 24 | exhaustive triad test suite for embedded Intel Arc Model Studio Web UI |
+| 120 | `tests/test_ui_proof_purge.py` | 4 | automated test suite verifying complete eradication of fabricated proof claims |
+| 121 | `tests/test_usage_honesty.py` | 14 | token usage on the wire is engine-reported or absent, never a word count presented as tokens |
+| 122 | `tests/test_video_engine.py` | 25 | triad test suite for Text-to-Video Generation Engine and Proofs M94 through M114 |
+| 123 | `tests/test_vision.py` | 9 | triad test suite for Multimodal Vision-Language Model Engine and Proofs M5, M6, M18 |
+| 124 | `tests/test_workload_claim_gates.py` | 24 | claim gates for VLM and audio workloads, and the document-level claim check |
+| 125 | `tests/test_workloads.py` | 9 | shared harness for non-LLM benchmark workloads: timing, power, samples, schema-v1 export |
+| 126 | `tests/test_zero_point_math.py` | 28 | tests for the pure zero-point math used by the NPU graph rewriter |
 
-**2747 tests collected across 125 modules.** Generated by `python scripts/render_test_matrix.py` from `pytest --collect-only`; do not edit by hand.
+**2749 tests collected across 126 modules.** Generated by `python scripts/render_test_matrix.py` from `pytest --collect-only`; do not edit by hand.
 <!-- test-matrix:end -->
 
 ---
@@ -169,7 +170,7 @@ tests; hardware-marked tests are collected here and reported as not run in the s
 python -m pytest -v --tb=short
 # Non-hardware subset used for the counts above:
 python -m pytest -m "not hardware"
-# → 2719 passed, 4 skipped (Windows 11, 2026-12-02, about 6 min)
+# → 2721 passed, 4 skipped (Windows 11, 2026-12-02, about 6 min)
 ```
 
 ### 2. Run Physical Silicon Hardware Integration Tests
