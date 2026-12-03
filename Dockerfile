@@ -12,7 +12,7 @@
 # ------------------------------------------------------------------------------
 # Stage 1: Builder
 # ------------------------------------------------------------------------------
-FROM ubuntu:24.04 AS builder
+FROM ubuntu:25.10 AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
@@ -43,7 +43,7 @@ RUN pip install --upgrade pip setuptools wheel build && \
 # ------------------------------------------------------------------------------
 # Stage 2: Final Minimal Runtime
 # ------------------------------------------------------------------------------
-FROM ubuntu:24.04 AS runtime
+FROM ubuntu:25.10 AS runtime
 
 LABEL org.opencontainers.image.title="Intel Arc Models Runner" \
       org.opencontainers.image.description="High-performance local LLM runner and MultiModal Studio optimized for Intel Arc GPUs and NPUs" \
