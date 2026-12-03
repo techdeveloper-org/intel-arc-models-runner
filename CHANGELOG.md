@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
 ### Added
 - feat(cli): `arc-runner doctor` runs seven pre-flight checks (interpreter, OpenVINO wheel series, `openvino_genai` import, DLL search path, Level Zero Sysman, visible accelerators, model directory), prints one remediation line per problem and exits non-zero only on a failure; `--json` emits a `doctor.v1` report.
 - feat(engine): `arc_model_manifest.json` (`context_window`) and GGUF `*.context_length` are now context-window sources, so each model states its own window instead of inheriting a fixed 8192 or 4096. Order: `ARC_CONTEXT_WINDOW`, `config.json`, manifest, GGUF metadata, 4096 (#73).
@@ -31,6 +33,7 @@ All notable changes to this project are documented in this file. The format foll
 - fix(devices): `zes_preinit` and `LevelZeroSysman` keep the `ctypes.CDLL` handle for the Level Zero loader in `_LOADER_HANDLES`, so the loader is never unloaded between `zesInit` and `zeInit` (a dropped handle loses the loader's own init state).
 - fix(deps): `openvino` is constrained to `>=2026.4.1,<2026.5`, the series `openvino-genai` is built against; an unpinned `openvino 2026.5.0` installed by pip made every engine test fail with `DLL load failed ... The specified procedure could not be found`.
 - fix(tests): the draft-device tests assert the documented NPU, GPU, CPU chain (GPU first after an NPU rejection, CPU only when the GPU refuses too) and the `KV_CACHE_PRECISION=f16` target property, instead of the pre-chain behaviour.
+- fix(ci,tests): `pypi-publish.yml` installs `.[dev,gguf,video]` (matching `ci.yml`) and `tests/test_gguf_tokenizer_artifacts.py` guards optional `[gguf]` synthesis tests with `pytest.importorskip` (#86).
 
 
 ## [0.2.7] - 2026-11-07
