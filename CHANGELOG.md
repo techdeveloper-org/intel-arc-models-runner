@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-03
+
+### Fixed
+- fix(ci): `pypi-publish.yml` aligned with `ci.yml` (Python `3.13` and `python src/arc_runner/native/build_native.py` before `pytest`) to resolve the 30m hang on release verification (#88).
+
 ## [0.3.1] - 2026-12-03
 
 ### Fixed
