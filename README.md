@@ -6,7 +6,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org)
 [![CI](https://github.com/techdeveloper-org/intel-arc-models-runner/actions/workflows/ci.yml/badge.svg)](https://github.com/techdeveloper-org/intel-arc-models-runner/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/Tests-pytest%20suite-brightgreen.svg)](docs/testing.md)
-[![Release](https://img.shields.io/badge/Release-v0.3.0-blue.svg)](https://github.com/techdeveloper-org/intel-arc-models-runner/releases)
+[![Release](https://img.shields.io/badge/Release-v0.3.1-blue.svg)](https://github.com/techdeveloper-org/intel-arc-models-runner/releases)
 
 A local LLM runner, multi-modal generative studio and Ollama/OpenAI/Anthropic-compatible server
 engineered specifically for **Intel® Arc™ GPUs (discrete and integrated)** and **Intel® AI Boost

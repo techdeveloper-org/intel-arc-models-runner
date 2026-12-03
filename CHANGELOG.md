@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-03
+
+### Fixed
+- fix(ci): `pypi-publish.yml` now uses `fetch-depth: 0` on checkout and installs `.[dev,gguf,video]` before running `scripts/check_docs_sync.py` (#87).
+
 ## [0.3.0] - 2026-12-03
 
 ### Added
