@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
@@ -37,13 +39,13 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(tr -d '[:space:]' < VERSION)" || {
             echo "Tag $GITHUB_REF_NAME does not match VERSION $(cat VERSION)"; exit 1; }
 
-      - name: Check version files and docs
+      - name: Install package with dev, gguf, and video extras
         run: |
           python -m pip install --upgrade pip
-          python scripts/check_docs_sync.py
+          pip install -e ".[dev,gguf,video]"
 
-      - name: Install package with dev, gguf, and video extras
-        run: pip install -e ".[dev,gguf,video]"
+      - name: Check version files and docs
+        run: python scripts/check_docs_sync.py
 
       - name: Run tests (hardware tests excluded)
         run: python -m pytest -m "not hardware" -q
