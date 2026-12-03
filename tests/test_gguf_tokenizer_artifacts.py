@@ -69,6 +69,8 @@ def test_build_tokenizer_from_gguf_when_vocab_present_then_encodes_more_than_819
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The rebuilt tokenizer must not inherit OpenVINO's 8192-token GGUF cap."""
+    pytest.importorskip("transformers")
+    pytest.importorskip("tokenizers")
     import openvino_genai as ov_genai
 
     gguf = tmp_path / "model.gguf"
@@ -103,6 +105,8 @@ def test_build_tokenizer_from_gguf_when_special_ids_are_missing_then_falls_back_
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Missing special-token ids do not abort the build; they resolve to None."""
+    pytest.importorskip("transformers")
+    pytest.importorskip("tokenizers")
     metadata = _metadata()
     metadata.pop("tokenizer.ggml.eos_token_id")
     gguf = tmp_path / "model.gguf"
@@ -121,6 +125,8 @@ def test_tokenizer_config_model_max_length_equals_requested_context(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """model_max_length records the per-model context, never a hardcoded 8192."""
+    pytest.importorskip("transformers")
+    pytest.importorskip("tokenizers")
     gguf = tmp_path / "model.gguf"
     gguf.write_bytes(b"GGUF")
     monkeypatch.setattr(ta, "GGUFParser", lambda path: _FakeParser(path))
