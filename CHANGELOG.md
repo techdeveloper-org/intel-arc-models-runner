@@ -9,6 +9,7 @@ All notable changes to this project are documented in this file. The format foll
 - feat(engine): `arc_model_manifest.json` (`context_window`) and GGUF `*.context_length` are now context-window sources, so each model states its own window instead of inheriting a fixed 8192 or 4096. Order: `ARC_CONTEXT_WINDOW`, `config.json`, manifest, GGUF metadata, 4096 (#73).
 - feat(quant): `tokenizer_artifacts` rebuilds a GGUF tokenizer as uncapped OpenVINO IR from the container's vocabulary and merges, and records the model's own window as `model_max_length` (#73).
 - feat(scripts): the Claude Code launchers pass `--strict-mcp-config`, `--tools Read,Edit,Write,Bash,Glob,Grep` and `--effort low` by default, and accept `-McpConfig` / `--mcp-config` to opt back into MCP servers (#73).
+- feat(installer): `install.ps1` installs the patched `techdeveloper-org` `openvino`, `openvino-genai`, and `openvino-tokenizers` GitHub Release wheels on Python 3.13 Win64 by default (opt out via `ARC_USE_PYPI_OPENVINO=1`) (#84).
 
 ### Changed
 - refactor(package): `arc_runner.benchmarks` merged into `arc_runner.benchmark` (silicon telemetry and the bottleneck analyzer now sit beside the harness that produces their input), and `arc_runner.hardware.silicon_profiles` moved to `arc_runner.devices.silicon_profiles`. `hardware/` and `benchmarks/` no longer exist, so a directory name means one thing again.

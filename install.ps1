@@ -60,6 +60,26 @@ if ($LASTEXITCODE -ne 0) {
 }
 Write-Host "  Package installed successfully in editable mode." -ForegroundColor Green
 
+$pyTag = (python -c "import sys, platform; print(f'{sys.version_info.major}.{sys.version_info.minor}:{platform.machine()}')").Trim()
+if ($env:ARC_USE_PYPI_OPENVINO -eq "1") {
+    Write-Host "  ARC_USE_PYPI_OPENVINO=1 set; keeping PyPI OpenVINO wheels." -ForegroundColor Yellow
+} elseif ($pyTag -eq "3.13:AMD64") {
+    Write-Host "  Installing patched techdeveloper-org OpenVINO, GenAI, and Tokenizers wheels (Python 3.13 x64)..." -ForegroundColor Yellow
+    $customWheels = @(
+        "https://github.com/techdeveloper-org/openvino/releases/download/v2026.5.0-arc.1/openvino-2026.5.0-1-cp313-cp313-win_amd64.whl",
+        "https://github.com/techdeveloper-org/openvino.genai/releases/download/v2026.5.0.0-arc.1/openvino_genai-2026.5.0.0-cp313-cp313-win_amd64.whl",
+        "https://github.com/techdeveloper-org/openvino.genai/releases/download/v2026.5.0.0-arc.1/openvino_tokenizers-2026.5.0.0-py3-none-win_amd64.whl"
+    )
+    python -c $pipBootstrap install --force-reinstall --no-deps --quiet @customWheels
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  WARNING: Custom release wheel install failed; falling back to PyPI OpenVINO." -ForegroundColor Yellow
+    } else {
+        Write-Host "  Patched techdeveloper-org OpenVINO wheels installed." -ForegroundColor Green
+    }
+} else {
+    Write-Host "  Python target '$pyTag' uses PyPI OpenVINO wheels (custom release wheels target 3.13:AMD64)." -ForegroundColor Gray
+}
+
 # 3b. Make installed CLI commands available permanently on Windows.
 # Resolve the actual Scripts directory used by this Python interpreter so this
 # works for both virtual environments and global Python installations.
