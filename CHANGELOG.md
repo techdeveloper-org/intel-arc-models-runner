@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-03
+
+### Changed
+- feat(packaging): promoted `[gguf]` (`transformers>=4.36,<5`, `tokenizers>=0.15,<1`) and `[video]` (`imageio>=2.34.0`, `imageio-ffmpeg>=0.4.9`) into core `[project] dependencies` so `pip install arc-runner` includes everything out-of-the-box; kept empty `gguf = []` and `video = []` extras for backward compatibility (#89).
+
 ## [0.3.2] - 2026-12-03
 
 ### Fixed
