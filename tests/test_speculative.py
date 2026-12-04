@@ -94,6 +94,32 @@ def test_hybrid_speculative_load_model_npu_success(tmp_path: Path) -> None:
             assert target_call.kwargs["KV_CACHE_PRECISION"] == "f16"
 
 
+def test_speculative_load_honors_env_and_explicit_kv_precision(tmp_path: Path, monkeypatch) -> None:
+    """Verify HybridSpeculativeEngine honors ARC_KV_CACHE_PRECISION and explicit KV_CACHE_PRECISION."""
+    target_dir = tmp_path / "target_model"
+    draft_dir = tmp_path / "draft_model"
+    target_dir.mkdir()
+    draft_dir.mkdir()
+
+    mock_draft_handle = mock.MagicMock()
+    mock_pipeline = mock.MagicMock()
+
+    monkeypatch.setenv("ARC_KV_CACHE_PRECISION", "u4")
+    with mock.patch("openvino_genai.draft_model", return_value=mock_draft_handle):
+        with mock.patch("openvino_genai.LLMPipeline", return_value=mock_pipeline) as mock_pipe_cls:
+            engine = HybridSpeculativeEngine()
+            spec_cfg = SpeculativeConfig(draft_model_path=str(draft_dir), draft_device="GPU")
+            engine.load_model(str(target_dir), speculative_config=spec_cfg, device="GPU")
+            assert mock_pipe_cls.call_args.kwargs["KV_CACHE_PRECISION"] == "u4"
+
+    with mock.patch("openvino_genai.draft_model", return_value=mock_draft_handle):
+        with mock.patch("openvino_genai.LLMPipeline", return_value=mock_pipeline) as mock_pipe_cls:
+            engine = HybridSpeculativeEngine()
+            spec_cfg = SpeculativeConfig(draft_model_path=str(draft_dir), draft_device="GPU")
+            engine.load_model(str(target_dir), speculative_config=spec_cfg, device="GPU", KV_CACHE_PRECISION="u8")
+            assert mock_pipe_cls.call_args.kwargs["KV_CACHE_PRECISION"] == "u8"
+
+
 def test_speculative_generate_synchronous_success(tmp_path: Path) -> None:
     """Verify that synchronous speculative generation returns expected text and telemetry."""
     target_dir = tmp_path / "target"

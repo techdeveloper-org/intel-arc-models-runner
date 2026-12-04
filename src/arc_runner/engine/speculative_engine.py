@@ -6,6 +6,7 @@ matrix verification on the Intel Arc GPU via Level Zero and OpenVINO GenAI C++ k
 
 import collections
 import logging
+import os
 import queue
 import threading
 import time
@@ -402,7 +403,8 @@ class HybridSpeculativeEngine(ContextBudgetMixin, BaseEngine):
             if draft_handle is not None:
                 pipeline_kwargs["draft_model"] = draft_handle
                 if normalized_target_device.startswith("GPU"):
-                    pipeline_kwargs["KV_CACHE_PRECISION"] = "f16"
+                    env_kv_precision = os.environ.get("ARC_KV_CACHE_PRECISION", "").strip()
+                    pipeline_kwargs.setdefault("KV_CACHE_PRECISION", env_kv_precision or "f16")
 
             self._pipeline = ov_genai.LLMPipeline(
                 str(target_path),
