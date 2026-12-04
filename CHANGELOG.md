@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-04
+
+### Changed
+- feat(speculative): `HybridSpeculativeEngine.load_model()` now honors `ARC_KV_CACHE_PRECISION` (e.g., `u4`/`u8`) and explicit `KV_CACHE_PRECISION` kwargs on GPU instead of unconditionally overriding to `"f16"`, preserving `"f16"` as the default.
+
 ## [0.3.3] - 2026-12-03
 
 ### Changed
