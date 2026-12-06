@@ -1,3 +1,3 @@
 """Version metadata for arc-runner."""
 
-__version__: str = "0.3.4"
+__version__: str = "0.3.5"

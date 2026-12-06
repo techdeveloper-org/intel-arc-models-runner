@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-06
+
+### Changed
+- feat(installer): updated default patched OpenVINO wheel in `install.ps1` to `techdeveloper-org/openvino` `v2026.5.0-arc.2` (`openvino-2026.5.0-21-cp313-cp313-win_amd64.whl`), bundling:
+  - `intel_gpu` compressed KV-cache `get_state()` and `set_state()` support (INT8/INT4, planar & `InterleavedScalesZP`), unblocking dual-silicon GPU+NPU speculative decoding (`openvino#6`).
+  - `intel_npu/npuw` automatic routing for stateful dynamic-shape LLMs under `NPU_USE_NPUW=YES` and dynamic-shape guards in partitioning (`openvino#5`).
+  - `intel_npu` `pfnCreate2` serialization and transient Level Zero race retry (`openvino#7`).
+
+### Fixed
+- fix(scripts): `scripts/verify/verify_gap11_greedy_regression.py` now resolves `ROOT` via `.parent.parent.parent` so `models/` and `docs/benchmarks/results/` point to the repository root (#90).
+
 ## [0.3.4] - 2026-12-04
 
 ### Changed

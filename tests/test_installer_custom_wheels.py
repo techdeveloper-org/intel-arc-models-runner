@@ -9,7 +9,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 INSTALL_PS1 = REPO_ROOT / "install.ps1"
 
 EXPECTED_URLS = (
-    "https://github.com/techdeveloper-org/openvino/releases/download/v2026.5.0-arc.1/openvino-2026.5.0-1-cp313-cp313-win_amd64.whl",
+    "https://github.com/techdeveloper-org/openvino/releases/download/v2026.5.0-arc.2/openvino-2026.5.0-21-cp313-cp313-win_amd64.whl",
     "https://github.com/techdeveloper-org/openvino.genai/releases/download/v2026.5.0.0-arc.1/openvino_genai-2026.5.0.0-cp313-cp313-win_amd64.whl",
     "https://github.com/techdeveloper-org/openvino.genai/releases/download/v2026.5.0.0-arc.1/openvino_tokenizers-2026.5.0.0-py3-none-win_amd64.whl",
 )
