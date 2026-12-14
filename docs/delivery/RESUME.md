@@ -2,10 +2,10 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.28.0
+version: 1.29.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-14
+updated: 2026-12-15
 authors: [main session]
 reviewers: [user]
 ---
@@ -147,6 +147,30 @@ The studio UI work in the working tree is committed, not rewritten: 18 tracked f
 - Not done: nothing ran on the NPU, and no studio generation (image/video/audio) was
   produced — only the read-only cockpit was exercised.
 
+## Session 2026-12-15 (CLI) — issue #97: backend verification on real silicon
+
+The studio shell is another session's work and was left untouched. This session only measured
+the backend, with live requests against `arc-runner serve` plus hostile input feeds.
+
+Two defects fixed (red-first, `tests/test_device_memory_probe.py`, `tests/test_api_contract.py`):
+1. `DeviceInfo.total_memory_mb` / `free_memory_mb` were serialised by `/api/devices` and never
+   assigned anywhere in `src/`, so every device reported `null` while `/api/telemetry` read
+   8015 MB from Level Zero on this machine. `DeviceDetector._attach_gpu_memory()` now asks Level
+   Zero per GPU index and leaves the fields null (never zero) when the probe cannot answer.
+2. `/api/hello` was one `api_route` over `["GET","HEAD"]`, so `/openapi.json` published
+   `api_hello_api_hello_get` twice. Two declarations with explicit ids (`hello_probe`,
+   `hello_probe_head`) make 45 operations with 45 unique ids.
+
+Verified healthy on this machine: no 5xx on any route, structured 422/400 for malformed bodies,
+no open-path leak (everything but `/`, `/health`, `/docs`, `/openapi.json`, `/static/*` and
+`/api/hello` answers 401 without the key), traversal rejected on `/api/pull`, six hostile GGUF
+files rejected in <= 11 ms with typed errors, serial worker keeps FIFO order with `/health`
+`busy_for_s` tracking the live request, and both streaming framings are correct.
+
+Open, reported and not changed: `/api/ollama/local` returns absolute manifest paths;
+`DeviceInfo.driver_version` is still always null; the repo carries 182 F401 and 11 F811 findings
+outside the project's lint gate (all procedural style, none a production bug).
+
 ## Release 0.2.7 documentation (2026-11-07)
 
 Local commits 411cde5, e4152c2, 4c492c2, 1fedcca, 96653c1, b2cc880 (issues #67, #68, #69) are recorded in `stages/NPU-0.2.7/STAGE.md` and the CHANGELOG `[0.2.7]` entry. Not done: quality of requantised models is unmeasured, NPU compile has not been run, Parameter and Result bounds are not done, the mutation campaign has not been run. Version files are bumped separately by the maintainer.
@@ -277,3 +301,4 @@ python scripts/validate_bench_json.py
 | 1.26.0 | 2026-12-02 | CLI session | Session 2026-12-02 part 2: repository restructure (scratch dissolved, package merges, generated output ignored) | keep git limited to useful files and give each directory one meaning | pending |
 | 1.27.0 | 2026-12-03 | CLI session | Session 2026-12-03: issue #94 (doctor runtime-vs-dist-info WARN, compact `tts --json` metadata, F841 sweep, `rng_seed` wired to `CppStdGenerator`), Kokoro GPU timing diagnostic | record the fixes, the measured doctor/TTS values and the GPU-versus-CPU Kokoro finding | pending |
 | 1.28.0 | 2026-12-14 | CLI session | Session 2026-12-14: issue #95 landed the studio shell refactor (shell/chrome CSS + JS split, derived type and contrast scale in `scripts/ui_math.py`, `devices/telemetry.py`, studio routes and orchestrator updates) and removed the duplicate `ui_router` import plus five unused imports | record the feature commit, its four new test modules and the browser verification | pending |
+| 1.29.0 | 2026-12-15 | CLI session | Session 2026-12-15: issue #97 backend verification (GPU memory now measured in /api/devices, unique OpenAPI operation ids; live sweep of 45 operations, hostile GGUF/traversal probes, serial-worker FIFO) | record the two defects fixed and the backend evidence gathered | pending |

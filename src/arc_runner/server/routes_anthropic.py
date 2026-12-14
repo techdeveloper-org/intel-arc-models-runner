@@ -593,9 +593,13 @@ async def count_tokens(raw_request: Request, manager: ModelManager = Depends(get
     return JSONResponse({"input_tokens": len(token_ids)}, headers={"request-id": request_id})
 
 
-@probe_router.api_route("/api/hello", methods=["GET", "HEAD"])
+@probe_router.get("/api/hello", operation_id="hello_probe", tags=["anthropic"])
+@probe_router.head("/api/hello", operation_id="hello_probe_head", tags=["anthropic"])
 async def api_hello(request: Request) -> Response:
     """Answer the connection-warming probe Claude Code sends at startup (HEAD /api/hello).
+
+    The two methods are declared separately because one `api_route` over both of them published
+    a single `operationId` twice in `/openapi.json`, which made generated clients ambiguous.
 
     Args:
         request: Incoming request.

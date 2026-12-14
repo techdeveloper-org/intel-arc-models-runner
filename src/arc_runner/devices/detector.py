@@ -7,6 +7,7 @@ oneAPI Level Zero interfaces, constructing a complete SystemTopology model.
 import platform
 from typing import List, Optional
 
+from arc_runner.core.logging import get_logger
 from arc_runner.devices.models import (
     DeviceArchitecture,
     DeviceInfo,
@@ -14,10 +15,9 @@ from arc_runner.devices.models import (
     SystemTopology,
 )
 from arc_runner.devices.sysman import LevelZeroSysman
-from arc_runner.utils.dll_loader import (
-    initialize_driver_environment,
-    initialize_windows_dll_environment,
-)
+from arc_runner.utils.dll_loader import initialize_driver_environment
+
+logger = get_logger("devices.detector")
 
 
 class DeviceDetector:
@@ -39,6 +39,33 @@ class DeviceDetector:
         if self._sysman is None:
             self._sysman = LevelZeroSysman()
         return self._sysman
+
+    def _attach_gpu_memory(self, device: DeviceInfo, gpu_index: int) -> None:
+        """Attach the Level Zero memory reading to one GPU device record.
+
+        `DeviceInfo` is what `/api/devices` serialises, so a GPU memory total that Level Zero can
+        read must appear there; leaving it null while `/api/telemetry` reports a number would tell
+        clients two different things about the same silicon. A probe that cannot answer, or a
+        driver that raises, leaves both fields null: nothing is defaulted to zero.
+
+        Args:
+            device: Device record to complete in place.
+            gpu_index: Level Zero index of this GPU, in enumeration order.
+        """
+        try:
+            sysman = self.sysman
+        except Exception as exc:  # noqa: BLE001 - a loader fault means no reading
+            logger.warning("level zero client unavailable", extra={"device": device.device_id, "error": str(exc)})
+            return
+        if not getattr(sysman, "is_available", False):
+            return
+        try:
+            total_mb, free_mb = sysman.query_gpu_memory(device_index=gpu_index)
+        except Exception as exc:  # noqa: BLE001 - a driver fault is an absent reading
+            logger.warning("gpu memory probe failed", extra={"device": device.device_id, "error": str(exc)})
+            return
+        device.total_memory_mb = None if total_mb is None else int(total_mb)
+        device.free_memory_mb = None if free_mb is None else int(free_mb)
 
     def _classify_gpu_architecture(self, full_name: str) -> DeviceArchitecture:
         """Map GPU commercial name to its microarchitectural family.
@@ -104,6 +131,7 @@ class DeviceDetector:
         except Exception:
             available = []
 
+        gpu_index = 0
         for device_id in available:
             dev_type = DeviceType.CPU
             if "GPU" in device_id:
@@ -135,18 +163,20 @@ class DeviceDetector:
             elif dev_type == DeviceType.CPU:
                 architecture = self._classify_cpu_architecture(full_name)
 
-            devices.append(
-                DeviceInfo(
-                    device_id=device_id,
-                    device_type=dev_type,
-                    full_name=full_name,
-                    architecture=architecture,
-                    capabilities=capabilities,
-                    has_usm=has_usm,
-                    is_default_target=False,
-                    is_default_draft=False,
-                )
+            device = DeviceInfo(
+                device_id=device_id,
+                device_type=dev_type,
+                full_name=full_name,
+                architecture=architecture,
+                capabilities=capabilities,
+                has_usm=has_usm,
+                is_default_target=False,
+                is_default_draft=False,
             )
+            if dev_type == DeviceType.GPU:
+                self._attach_gpu_memory(device, gpu_index)
+                gpu_index += 1
+            devices.append(device)
 
         has_intel_arc = any(d.device_type == DeviceType.GPU for d in devices)
         has_intel_npu = any(d.device_type == DeviceType.NPU for d in devices)
