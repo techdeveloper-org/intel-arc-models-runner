@@ -2,10 +2,10 @@
 doc_id: DOC-INDEX
 title: Delivery document index
 stage: all
-version: 1.46.0
+version: 1.47.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-15
+updated: 2026-12-16
 authors: [main session, CLI session, Gemini 3.8 Flash]
 reviewers: [user]
 ---
@@ -17,7 +17,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | doc_id | Title | Version | Status | Stage | Path |
 |:--|:--|:--|:--|:--|:--|
 | DOC-DECISION-LOG | Decision log | 1.20.0 | draft | all | DECISION_LOG.md |
-| DOC-RESUME | Resume checkpoint | 1.30.0 | draft | all | RESUME.md |
+| DOC-RESUME | Resume checkpoint | 1.31.0 | draft | all | RESUME.md |
 | DOC-TRACEABILITY | Finding to requirement to code to test traceability | 1.8.0 | draft | all | TRACEABILITY.md |
 | DOC-SA-STAGE | Slice S-A - remove fabricated values | 1.0.0 | draft | S-A | stages/S-A-honesty/STAGE.md |
 | DOC-SB-STAGE | Slice S-B - native memory safety | 1.0.0 | draft | S-B | stages/S-B-memory-safety/STAGE.md |
@@ -45,7 +45,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | DOC-R09-REVIEW | R09 - Level Zero / Sysman / OpenVINO device handling: second opinion | 1.0.0 | draft | S-G | reviews/R09_gpu_driver_second_opinion.md |
 | DOC-R10-REVIEW | R10 Release-readiness review for v0.2.0 (nothing tagged, published or pushed) | 1.0.0 | draft | S-G | reviews/R10_release_readiness.md |
 | DOC-R07-REVIEW | R07 Faithfulness audit of repository claims | 1.0.0 | draft | S-G | reviews/R07_faithfulness_audit.md |
-| DOC-INDEX | Delivery document index | 1.46.0 | draft | all | INDEX.md |
+| DOC-INDEX | Delivery document index | 1.47.0 | draft | all | INDEX.md |
 
 ## Revision history
 | Version | Date | Author | What changed | Why | Commit |
@@ -97,3 +97,4 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | 1.44.0 | 2026-12-14 | CLI session | Update DOC-RESUME to v1.28.0 | session 2026-12-14: issue #95 studio shell refactor landed with browser verification | pending |
 | 1.45.0 | 2026-12-15 | CLI session | Update DOC-RESUME to v1.29.0 | session 2026-12-15: issue #97 backend verification and the two defects fixed | pending |
 | 1.46.0 | 2026-12-15 | CLI session | Update DOC-RESUME to v1.30.0 | session 2026-12-15 part 2: issue #98 contract guards and AC.5 ratchets | pending |
+| 1.47.0 | 2026-12-16 | CLI session | Update DOC-RESUME to v1.31.0 | session 2026-12-16: issue #99 model-agnostic chat + measured quality table | pending |

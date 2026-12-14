@@ -7,6 +7,7 @@ as well as /v1/models catalog discovery for integration with OpenAI-compatible c
 import asyncio
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 import time
 from typing import Any, AsyncIterator, Dict, List, Optional
 import uuid
@@ -18,6 +19,7 @@ from arc_runner.server.prefix_probe import match_prefix_with_real_tokens
 from arc_runner.core.constants import DEFAULT_MAX_NEW_TOKENS
 from arc_runner.core.exceptions import EngineUnavailableError, ModelNotFoundError
 from arc_runner.core.logging import get_logger
+from arc_runner.engine.chat_template import render_chat
 from arc_runner.engine.models import GenerationConfig
 from arc_runner.server.errors import hidden_error, load_failure_to_http, model_not_found_detail
 from arc_runner.server.model_manager import ModelManager
@@ -122,15 +124,19 @@ def measured_usage(telemetry: Any) -> Optional[Dict[str, int]]:
     return usage
 
 
-def _chat_prompt(request: OpenAIChatCompletionRequest) -> str:
-    """Render the request messages into the ChatML prompt the engines expect.
+def _chat_prompt(request: OpenAIChatCompletionRequest, model_dir: Optional[Path] = None) -> str:
+    """Render the request messages, preferring the template the model itself ships.
 
     Args:
         request: Validated chat completion request.
+        model_dir: Resolved model directory; when it holds a chat template, that template wins.
 
     Returns:
         str: Prompt ending with the assistant turn opener.
     """
+    templated = render_chat(model_dir, [{"role": msg.role, "content": msg.content} for msg in request.messages])
+    if templated is not None:
+        return templated
     formatted_lines: List[str] = [f"<|im_start|>{msg.role}\n{msg.content}<|im_end|>" for msg in request.messages]
     formatted_lines.append("<|im_start|>assistant\n")
     return "\n".join(formatted_lines)
@@ -251,7 +257,11 @@ async def chat_completions(
 
     worker = get_worker(raw_request.app)
     loop = asyncio.get_running_loop()
-    chat_prompt = _chat_prompt(request)
+    try:
+        model_dir = manager.resolve_model_path(request.model)
+    except Exception:  # noqa: BLE001 - an unknown model is reported by the worker, not here
+        model_dir = None
+    chat_prompt = _chat_prompt(request, model_dir)
     gen_config = _generation_config(request)
     batch_pipeline = getattr(raw_request.app.state, "batch_pipeline", None)
     completion_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"

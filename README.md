@@ -232,6 +232,26 @@ can still run `install.bat`; it installs from this project checkout. Open a new
 terminal after setup so it picks up the updated `PATH`. In the current terminal,
 use `python -m arc_runner.cli.main --version` until you reopen it.
 
+### Model storage: keep weights off the system drive
+
+Models are large and are written to `~/.arc-runner/models` unless you say otherwise. On a machine
+where the system drive is small, point both the model store and the compile cache at another drive
+before the first pull, so nothing is written to `C:`:
+
+```bash
+# Windows (current session); use setx to make it permanent
+set ARC_RUNNER_MODELS_DIR=D:\ai-models\arc-runner
+set ARC_CACHE_DIR=D:\ai-models\arc-runner-cache
+
+# Linux / macOS
+export ARC_RUNNER_MODELS_DIR=/mnt/data/ai-models/arc-runner
+export ARC_CACHE_DIR=/mnt/data/ai-models/arc-runner-cache
+```
+
+`arc-runner pull`, `arc-runner models`, the server's model discovery and every engine read the same
+variables, so the store moves as one unit. The compile cache is device-keyed separately from the
+weights and can be deleted at any time; it is repopulated on the next load.
+
 ---
 
 ## 💻 Usage

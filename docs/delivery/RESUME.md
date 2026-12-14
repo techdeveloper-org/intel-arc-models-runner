@@ -2,10 +2,10 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.30.0
+version: 1.31.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-15
+updated: 2026-12-16
 authors: [main session]
 reviewers: [user]
 ---
@@ -190,6 +190,35 @@ Reported, not changed: `POST /v1/studio/benchmark` treats an empty body as valid
 `BenchmarkRequest` field has a default, so an empty POST starts a real multi-model co-benchmark
 that runs for minutes. That is a product decision about defaults, not a contract defect.
 
+## Session 2026-12-16 (CLI) — issue #99: model-agnostic chat, measured on real silicon
+
+The project claimed to run any OpenVINO model; measurement showed chat quality depended on the
+model family because every chat path hard-coded ChatML (`<|im_start|>`), which is Qwen's format.
+`arc_runner/engine/chat_template.py` now renders turns with the tokenizer's own template, and both
+`/api/chat` and `/v1/chat/completions` prefer it, keeping ChatML as the fallback.
+
+Proof on the Arc iGPU (GPU only, median of 3, server-reported decode speed):
+
+| Model | quality before | quality after | decode tok/s |
+|:--|:--:|:--:|:--:|
+| llama-3.2-3b | 3/5 | **5/5** | 18.75 |
+| phi-3.5-mini | 1/5 | **3/5** | 19.40 |
+| qwen-2.5-coder-3b | 4/5 | 4/5 | 19.35 |
+| qwen3-1.7b-int4-ov | 5/5 | 5/5 | 23.69 |
+
+Battery: exact arithmetic, exact JSON, strict instruction following, grounded extraction, and a
+coding task whose function is executed against 11 unit tests. Result files:
+`docs/benchmarks/quality/local_eval_20261214T144747Z.json` (before) and `..._145620Z.json` (after).
+
+Two harness defects produced false numbers first and are fixed with tests: a zero-width space inside
+`strip_thinking`'s marker (Qwen3 answers graded wrong although correct) and truncation detected by an
+empty answer instead of `eval_count >= max_tokens`. Twenty-two tests now cover the harness and the
+rendering (`tests/test_local_eval_harness.py`, `tests/test_chat_template_render.py`).
+
+Model storage: `D:i-modelsrc-runner` (12 GB) and `D:i-modelsrc-runner-cache` (4.2 GB),
+driven by `ARC_RUNNER_MODELS_DIR` and `ARC_CACHE_DIR`, both documented in the README. `C:` regained
+about 13 GB.
+
 ## Release 0.2.7 documentation (2026-11-07)
 
 Local commits 411cde5, e4152c2, 4c492c2, 1fedcca, 96653c1, b2cc880 (issues #67, #68, #69) are recorded in `stages/NPU-0.2.7/STAGE.md` and the CHANGELOG `[0.2.7]` entry. Not done: quality of requantised models is unmeasured, NPU compile has not been run, Parameter and Result bounds are not done, the mutation campaign has not been run. Version files are bumped separately by the maintainer.
@@ -322,3 +351,4 @@ python scripts/validate_bench_json.py
 | 1.28.0 | 2026-12-14 | CLI session | Session 2026-12-14: issue #95 landed the studio shell refactor (shell/chrome CSS + JS split, derived type and contrast scale in `scripts/ui_math.py`, `devices/telemetry.py`, studio routes and orchestrator updates) and removed the duplicate `ui_router` import plus five unused imports | record the feature commit, its four new test modules and the browser verification | pending |
 | 1.29.0 | 2026-12-15 | CLI session | Session 2026-12-15: issue #97 backend verification (GPU memory now measured in /api/devices, unique OpenAPI operation ids; live sweep of 45 operations, hostile GGUF/traversal probes, serial-worker FIFO) | record the two defects fixed and the backend evidence gathered | pending |
 | 1.30.0 | 2026-12-15 | CLI session | Session 2026-12-15 part 2: issue #98 permanent API contract guards (auth, malformed bodies, path/traceback leaks) plus the api-contract-pipeline AC.5 gates (C_api=1.000) and two debt ratchets | turn the one-off backend sweep into a regression gate | pending |
+| 1.31.0 | 2026-12-16 | CLI session | Session 2026-12-16: issue #99 model-agnostic chat rendering (each model's own template), local eval harness + 22 tests, measured speed/quality for llama-3.2-3b, phi-3.5-mini, qwen-2.5-coder-3b and qwen3-1.7b on Arc GPU, model store moved to D: | prove the framework works for more than one model family with numbers instead of claims | pending |

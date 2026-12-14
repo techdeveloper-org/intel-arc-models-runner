@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Str
 from arc_runner.server.prefix_probe import match_prefix_with_real_tokens
 from arc_runner.core.exceptions import ArcRunnerError, EngineUnavailableError, ModelNotFoundError
 from arc_runner.core.logging import get_logger, set_request_context
+from arc_runner.engine.chat_template import render_chat
 from arc_runner.engine.models import GenerationConfig, LoRAAdapterSpec
 from arc_runner.hub.downloader import DownloadProgress
 from arc_runner.hub.manager import HubManager
@@ -203,8 +204,21 @@ def _build_generation_config(
     return GenerationConfig(apply_chat_template=False, **cfg_args)
 
 
-def _format_chat_prompt(messages: List[Any], model_id: str) -> str:
-    """Format chat messages using the model family's expected prompt tokens."""
+def _format_chat_prompt(messages: List[Any], model_id: str, model_dir: Optional[Path] = None) -> str:
+    """Render chat messages, preferring the template the model itself ships.
+
+    Args:
+        messages: Chat turns from the request.
+        model_id: Model identifier, used to recognise the DeepSeek reasoning format.
+        model_dir: Resolved model directory; when it holds a chat template that template wins.
+
+    Returns:
+        str: The rendered prompt ending with the assistant turn opener.
+    """
+    templated = render_chat(model_dir, [{"role": msg.role, "content": msg.content} for msg in messages])
+    if templated is not None:
+        return templated
+
     is_deepseek_r1 = "deepseek" in model_id.lower()
     formatted_lines: List[str] = []
     for msg in messages:
@@ -567,7 +581,11 @@ async def chat(
     if request.options and "device" in request.options:
         device = str(request.options["device"])
 
-    chat_prompt = _format_chat_prompt(request.messages, request.model)
+    try:
+        model_dir = manager.resolve_model_path(request.model)
+    except Exception:  # noqa: BLE001 - an unknown model is reported by the worker, not here
+        model_dir = None
+    chat_prompt = _format_chat_prompt(request.messages, request.model, model_dir)
 
     gen_config = _build_generation_config(
         request.options,
