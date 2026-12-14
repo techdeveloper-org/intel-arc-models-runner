@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.29.0
+version: 1.30.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-15
@@ -171,6 +171,25 @@ Open, reported and not changed: `/api/ollama/local` returns absolute manifest pa
 `DeviceInfo.driver_version` is still always null; the repo carries 182 F401 and 11 F811 findings
 outside the project's lint gate (all procedural style, none a production bug).
 
+## Session 2026-12-15 (CLI, part 2) — issue #98: contract guards from the api-contract-pipeline
+
+The one-off backend sweep is now a gate. `tests/test_api_contract.py` holds eleven tests:
+
+- auth: every documented operation outside `/`, `/health`, `/docs`, `/openapi.json`,
+  `/static/*` and `/api/hello` (GET/HEAD) must answer 401 without a key — mutation-checked by
+  making `/api/tags` open, which fails the test;
+- malformed bodies: all 28 POST routes answer 4xx to an empty and to an unparsable body, with no
+  traceback;
+- leakage: no response body echoes an absolute host path or a traceback, with `/api/ollama/local`
+  carried as a non-strict xfail so a fix surfaces as XPASS;
+- the `api-contract-pipeline` AC.5 proxies, measured on the served schema: `C_api = 1.000` against
+  the 0.85 gate; 29 auto-generated `operationId`s and 15 operations that document no 4xx/5xx are
+  pinned as ratchets that may only go down (both mutation-checked).
+
+Reported, not changed: `POST /v1/studio/benchmark` treats an empty body as valid because every
+`BenchmarkRequest` field has a default, so an empty POST starts a real multi-model co-benchmark
+that runs for minutes. That is a product decision about defaults, not a contract defect.
+
 ## Release 0.2.7 documentation (2026-11-07)
 
 Local commits 411cde5, e4152c2, 4c492c2, 1fedcca, 96653c1, b2cc880 (issues #67, #68, #69) are recorded in `stages/NPU-0.2.7/STAGE.md` and the CHANGELOG `[0.2.7]` entry. Not done: quality of requantised models is unmeasured, NPU compile has not been run, Parameter and Result bounds are not done, the mutation campaign has not been run. Version files are bumped separately by the maintainer.
@@ -302,3 +321,4 @@ python scripts/validate_bench_json.py
 | 1.27.0 | 2026-12-03 | CLI session | Session 2026-12-03: issue #94 (doctor runtime-vs-dist-info WARN, compact `tts --json` metadata, F841 sweep, `rng_seed` wired to `CppStdGenerator`), Kokoro GPU timing diagnostic | record the fixes, the measured doctor/TTS values and the GPU-versus-CPU Kokoro finding | pending |
 | 1.28.0 | 2026-12-14 | CLI session | Session 2026-12-14: issue #95 landed the studio shell refactor (shell/chrome CSS + JS split, derived type and contrast scale in `scripts/ui_math.py`, `devices/telemetry.py`, studio routes and orchestrator updates) and removed the duplicate `ui_router` import plus five unused imports | record the feature commit, its four new test modules and the browser verification | pending |
 | 1.29.0 | 2026-12-15 | CLI session | Session 2026-12-15: issue #97 backend verification (GPU memory now measured in /api/devices, unique OpenAPI operation ids; live sweep of 45 operations, hostile GGUF/traversal probes, serial-worker FIFO) | record the two defects fixed and the backend evidence gathered | pending |
+| 1.30.0 | 2026-12-15 | CLI session | Session 2026-12-15 part 2: issue #98 permanent API contract guards (auth, malformed bodies, path/traceback leaks) plus the api-contract-pipeline AC.5 gates (C_api=1.000) and two debt ratchets | turn the one-off backend sweep into a regression gate | pending |
