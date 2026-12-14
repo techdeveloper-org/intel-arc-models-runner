@@ -18,7 +18,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from arc_runner.core.exceptions import EngineUnavailableError
+from arc_runner.core.exceptions import EngineUnavailableError, ModelNotFoundError
 from arc_runner.core.logging import get_logger
 from arc_runner.server.errors import hidden_error
 from arc_runner.server.worker import get_worker
@@ -167,7 +167,7 @@ async def synthesize_speech(payload: TTSRequest, request: Request) -> Response:
             resolved_model = model_mgr.resolve_model_path(payload.model_id) if hasattr(model_mgr, "resolve_model_path") else Path(payload.model_id)
         except Exception:
             resolved_model = Path(payload.model_id).resolve()
-        cfg = AudioEngineConfig(device=payload.device, default_voice=payload.voice)
+        cfg = AudioEngineConfig(device=payload.device, default_tts_voice=payload.voice)
         engine = AudioEngine(cfg)
 
         def _run_tts() -> tuple[bytes, float, int]:
@@ -190,7 +190,7 @@ async def synthesize_speech(payload: TTSRequest, request: Request) -> Response:
             "X-Sample-Rate": str(sample_rate),
         }
         return Response(content=wav_bytes, media_type="audio/wav", headers=headers)
-    except EngineUnavailableError:
+    except (EngineUnavailableError, ModelNotFoundError):
         raise
     except Exception as exc:
         raise hidden_error("speech synthesis failed", exc, "Speech synthesis failed", model=payload.model_id) from exc
@@ -254,7 +254,7 @@ async def generate_image(payload: GenerateImageRequest, request: Request) -> Res
             "X-Height": str(payload.height),
         }
         return Response(content=image_bytes, media_type="image/png", headers=headers)
-    except EngineUnavailableError:
+    except (EngineUnavailableError, ModelNotFoundError):
         raise
     except Exception as exc:
         raise hidden_error("image generation failed", exc, "Image generation failed", model=payload.model_id) from exc
@@ -286,7 +286,7 @@ async def generate_video(payload: GenerateVideoRequest, request: Request) -> Res
         except Exception:
             resolved_model = Path(payload.model_id).resolve()
         cfg = VideoEngineConfig(device=payload.device, default_steps=payload.steps, default_guidance_scale=payload.guidance_scale)
-        engine = VideoEngine(cfg)
+        engine = VideoEngine(config=cfg)
 
         def _run_video() -> tuple[bytes, Any]:
             engine.load_model(resolved_model, device=payload.device)
@@ -302,7 +302,14 @@ async def generate_video(payload: GenerateVideoRequest, request: Request) -> Res
                 rng_seed=payload.seed,
             )
             res = engine.generate(v_req)
-            return res.video_bytes, res
+            with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp_mp4:
+                tmp_mp4_path = Path(tmp_mp4.name)
+            try:
+                encoded_path = engine.encode_video(res.frames, tmp_mp4_path, fps=payload.fps, container="mp4")
+                video_data = Path(encoded_path).read_bytes()
+            finally:
+                tmp_mp4_path.unlink(missing_ok=True)
+            return video_data, res
 
         video_bytes, result_obj = await get_worker(request.app).submit(lambda ctx: _run_video())
         latency_s = time.perf_counter() - t_start
@@ -315,7 +322,7 @@ async def generate_video(payload: GenerateVideoRequest, request: Request) -> Res
             "X-FPS": str(payload.fps),
         }
         return Response(content=video_bytes, media_type="video/mp4", headers=headers)
-    except EngineUnavailableError:
+    except (EngineUnavailableError, ModelNotFoundError):
         raise
     except Exception as exc:
         raise hidden_error("video generation failed", exc, "Video generation failed", model=payload.model_id) from exc

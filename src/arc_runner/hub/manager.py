@@ -113,6 +113,10 @@ class HubManager:
         if gguf_models and not xml_models:
             return True, []
 
+        if not xml_models and (model_dir / "model_index.json").is_file():
+            xml_models = list(model_dir.glob("*/*.xml"))
+            bin_models = list(model_dir.glob("*/*.bin"))
+
         missing: List[str] = []
         if not xml_models:
             missing.append("Missing OpenVINO IR graph definition (*.xml)")

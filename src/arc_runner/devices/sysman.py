@@ -748,7 +748,7 @@ class LevelZeroSysman:
 
         try:
             power_val: Optional[float] = None
-            power_sample = self.query_package_power_watts(device_index=device_index)
+            power_sample = self.query_package_power(device_index=device_index)
             if power_sample is not None:
                 power_val = float(power_sample * 1000.0)
 

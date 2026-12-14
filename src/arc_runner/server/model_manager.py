@@ -223,7 +223,6 @@ class ModelManager:
                 spec_engine = HybridSpeculativeEngine(kv_cache_manager=self._build_kv_manager(target_path))
                 spec_config = SpeculativeConfig(
                     draft_model_path=str(draft_path),
-                    target_device=device,
                     draft_device=draft_device,
                     num_assistant_tokens=gamma,
                 )

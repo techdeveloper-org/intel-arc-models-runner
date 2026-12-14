@@ -9,6 +9,7 @@ import ipaddress
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import Any, List, Optional
 
@@ -457,13 +458,16 @@ def handle_benchmark(
             for _ in range(tokens):
                 tel_logger.record_token_step(latency_ms=tpot, p_core_active=True)
             tel_logger.finish_benchmark()
+            safe_prefix = re.sub(r"[^A-Za-z0-9._-]+", "_", model_id).strip("_") or "model"
             json_p, md_p, log_p = tel_logger.persist_reports(
                 output_dir=Path("benchmarks/reports"),
-                file_prefix=model_id.replace("/", "_"),
+                file_prefix=safe_prefix,
             )
-            console.print(f"[bold green]Telemetry saved:[/bold green] {json_p}")
+            if not json_output:
+                console.print(f"[bold green]Telemetry saved:[/bold green] {json_p}")
         except Exception as tel_err:
-            console.print(f"[dim yellow]Telemetry recording note: {tel_err}[/dim yellow]")
+            if not json_output:
+                console.print(f"[dim yellow]Telemetry recording note: {tel_err}[/dim yellow]")
 
         if json_output:
             print(summary.model_dump_json(indent=2))
@@ -647,7 +651,8 @@ def handle_aot_compile(
         except Exception:
             pass
 
-    console.print(f"[bold cyan]Pre-compiling '{model_id}' for {device.upper()} silicon...[/bold cyan]")
+    if not json_output:
+        console.print(f"[bold cyan]Pre-compiling '{model_id}' for {device.upper()} silicon...[/bold cyan]")
     try:
         result = aot_mgr.compile_model(model_path=resolved_target, device=device, prewarm=prewarm, model_id=model_id)
         if json_output:
@@ -1121,7 +1126,7 @@ def handle_tts(
         except Exception:  # noqa: BLE001
             resolved_model = Path(model_id).resolve()
 
-        cfg = AudioEngineConfig(device=device, default_voice=voice)
+        cfg = AudioEngineConfig(device=device, default_tts_voice=voice)
         engine = AudioEngine(cfg)
         engine.load_model(resolved_model, device=device)
         res = engine.synthesize(prompt, voice=voice, speed=speed)
