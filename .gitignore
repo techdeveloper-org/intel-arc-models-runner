@@ -61,6 +61,8 @@ checkpoints/
 
 # Logs
 *.log
+# Rotated service logs keep a numeric suffix, which *.log does not match
+arc-runner.log.*
 logs/
 
 # Test and coverage artifacts

@@ -72,6 +72,9 @@ Issues = "https://github.com/techdeveloper-org/intel-arc-models-runner/issues"
 # Retained as empty extras for backward compatibility; dependencies are now in core.
 gguf = []
 video = []
+audit = [
+    "playwright>=1.40"
+]
 dev = [
     "tomli>=2.0.0; python_version < '3.11'",
     "pytest>=8.0.0",
