@@ -297,7 +297,7 @@ def test_e5_lock_unlock_range(sample_gguf: Path) -> None:
     """E5: Verify lock_range and unlock_range on valid mapped offsets."""
     engine = NativeMemoryEngine(sample_gguf)
     # Lock first 4KB page
-    res_lock = engine.lock_range(0, 4096)
+    engine.lock_range(0, 4096)
     # Even if VirtualLock quota limits apply, unlock should handle gracefully
     engine.unlock_range(0, 4096)
     engine.close()

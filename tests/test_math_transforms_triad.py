@@ -86,8 +86,7 @@ class TestMathTransformsPositive:
         """Verify that maximum reconstruction error does not exceed Delta_g / 2."""
         weights = np.linspace(-0.7, 0.7, 128, dtype=np.float32)
 
-        packed, scales, _ = QuantizationMathEngine.repack_to_intel_symmetric_int4(weights, group_size=128, min_sqnr_db=15.0)
-        scale = float(scales[0])
+        packed, _, _ = QuantizationMathEngine.repack_to_intel_symmetric_int4(weights, group_size=128, min_sqnr_db=15.0)
 
         low_val = int(packed[0] & 0x0F)
         high_val = int((packed[0] >> 4) & 0x0F)

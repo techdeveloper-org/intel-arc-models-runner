@@ -1110,7 +1110,7 @@ def handle_tts(
         voice: Target voice identifier (e.g. 'af_heart', 'am_adam', 'bf_alice').
         speed: Speech playback rate multiplier (default: 1.0).
         device: Target execution device ('GPU' or 'CPU').
-        json_output: Emit machine-readable JSON output.
+        json_output: Emit machine-readable JSON metadata; the raw waveform stays in the WAV file.
         console: Optional Rich Console.
 
     Returns:
@@ -1135,7 +1135,21 @@ def handle_tts(
         engine.save_audio_wav(res.audio_samples, out_path, sample_rate=res.sample_rate)
 
         if json_output:
-            print(res.model_dump_json(indent=2))
+            print(
+                json.dumps(
+                    {
+                        "output_file": str(out_path),
+                        "sample_count": len(res.audio_samples),
+                        "sample_rate": res.sample_rate,
+                        "duration_s": res.duration_s,
+                        "latency_s": res.latency_s,
+                        "rtf": res.rtf,
+                        "device_used": res.device_used,
+                        "voice_used": res.voice_used,
+                        "model_name": res.model_name,
+                    }
+                )
+            )
         else:
             c.print(
                 Panel(

@@ -24,6 +24,23 @@ from arc_runner.engine.device_errors import classify_device_error
 logger = get_logger("arc_runner.engine.video")
 
 
+def _seed_generator(seed: int) -> Any:
+    """Build the OpenVINO GenAI generator that pins a video request to one seed.
+
+    The pipeline takes a generator object rather than a seed number, so a request seed is only
+    deterministic when it reaches `VideoGenerationConfig.generator` through `CppStdGenerator`.
+
+    Args:
+        seed: Integer seed for the std::mt19937 generator.
+
+    Returns:
+        Any: A generator bound to the requested seed.
+    """
+    import openvino_genai as genai
+
+    return genai.CppStdGenerator(int(seed))
+
+
 def _mean(val: Any) -> float:
     """Extract the mean value from either a MeanStdPair object or a plain dict.
 
@@ -76,7 +93,7 @@ class VideoGenerationRequest(BaseModel):
     height: int = Field(default=512, ge=64, le=2048, description="Target frame height (must be multiple of 8)")
     num_inference_steps: int = Field(default=25, ge=1, le=100, description="Number of iterative denoising steps")
     guidance_scale: float = Field(default=7.5, ge=0.0, le=50.0, description="Classifier-free guidance strength")
-    rng_seed: Optional[int] = Field(default=None, description="Deterministic pseudo-random seed (Proof M101)")
+    rng_seed: Optional[int] = Field(default=None, description="Deterministic mt19937 seed forwarded to the pipeline generator; None leaves the draw unseeded (Proof M101)")
     output_path: Optional[str] = Field(default=None, description="Optional target filesystem path for encoded video")
     export_container: str = Field(default="mp4", description="Target video container format ('mp4', 'avi', 'gif')")
 
@@ -261,7 +278,6 @@ class VideoEngine:
 
             if np.issubdtype(arr.dtype, np.floating):
                 min_val = float(np.min(arr))
-                max_val = float(np.max(arr))
                 if min_val < 0.0:
                     arr = (arr + 1.0) / 2.0
                 arr = np.clip(arr * 255.0, 0.0, 255.0).astype(np.uint8)
@@ -467,8 +483,6 @@ class VideoEngine:
         if request.guidance_scale < 0.0:
             raise ValueError("Guidance scale must be non-negative.")
 
-        seed = request.rng_seed if request.rng_seed is not None else int(time.time_ns() % 2_147_483_647)
-
         gen_kwargs: dict[str, Any] = {
             "num_frames": request.num_frames,
             "width": request.width,
@@ -478,6 +492,8 @@ class VideoEngine:
         }
         if request.negative_prompt:
             gen_kwargs["negative_prompt"] = request.negative_prompt
+        if request.rng_seed is not None:
+            gen_kwargs["generator"] = _seed_generator(request.rng_seed)
 
         t_start = time.perf_counter()
         try:

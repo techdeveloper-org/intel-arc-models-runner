@@ -199,7 +199,6 @@ def test_audio_ducking_should_attenuateMusicDuringDialogue_when_voiceActive() ->
     ducking = AmbientAudioDuckingEngine(sample_rate=24000, duck_gain=0.18, ambient_gain=0.55)
     t = np.linspace(0, 1.0, 24000, endpoint=False, dtype=np.float32)
     voice = 0.5 * np.sin(2.0 * np.pi * 300.0 * t)
-    ambient = 0.8 * np.sin(2.0 * np.pi * 100.0 * t)
 
     envelope = ducking.compute_smoothed_gain_envelope(voice)
     assert np.min(envelope) <= 0.22
@@ -464,7 +463,7 @@ def test_audio_worker_should_raiseAudioWorkerExecutionError_when_ttsEngineThrows
 
 def test_vlm_gate_should_clampQualityScores_when_metricProducesNanOrInf() -> None:
     """Verify that NaN or infinite inputs are clamped safely to valid range [0.0, 10.0]."""
-    gate = ClosedLoopVLMInspectionGate()
+    ClosedLoopVLMInspectionGate()
     with pytest.raises(VLMQualityGateError):
         ClosedLoopVLMInspectionGate(min_pass_score=-1.0)
     with pytest.raises(VLMQualityGateError):

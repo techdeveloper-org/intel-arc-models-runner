@@ -22,7 +22,7 @@ def test_check_openvino_versions_matching_series_passes() -> None:
 
 def test_check_openvino_versions_skewed_series_fails_with_the_pin_command() -> None:
     """A newer runtime installed by pip breaks the GenAI DLL and must be reported as a failure."""
-    result = doctor.check_openvino_versions("2026.5.0", "2026.4.1.0", "2026.4.1.0")
+    result = doctor.check_openvino_versions("2026.5.0", "2026.4.1.0", "2026.4.1.0", "2026.4.1.0")
     assert result.status == doctor.FAIL
     assert "openvino==2026.4.1.0" in result.fix
 
@@ -32,6 +32,20 @@ def test_check_openvino_versions_missing_distribution_fails() -> None:
     result = doctor.check_openvino_versions("2026.4.1", None, "2026.4.1.0")
     assert result.status == doctor.FAIL
     assert "openvino-genai" in result.detail
+
+
+def test_check_openvino_versions_patched_runtime_series_warns() -> None:
+    """A patched wheel whose runtime matches openvino warns about stale dist-info metadata."""
+    result = doctor.check_openvino_versions("2026.5.0", "2026.4.1.0", "2026.4.1.0", "2026.5.0.0-23-6f5124dc062")
+    assert result.status == doctor.WARN
+    assert result.value["openvino_genai_runtime"] == "2026.5.0.0-23-6f5124dc062"
+
+
+def test_check_openvino_versions_unreadable_runtime_fails() -> None:
+    """Without a readable runtime version a skewed distribution series still fails."""
+    result = doctor.check_openvino_versions("2026.5.0", "2026.4.1.0", "2026.4.1.0", None)
+    assert result.status == doctor.FAIL
+    assert "openvino==2026.4.1.0" in result.fix
 
 
 def test_check_openvino_versions_unparseable_version_is_unknown() -> None:

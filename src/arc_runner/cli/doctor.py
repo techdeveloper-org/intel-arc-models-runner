@@ -128,6 +128,25 @@ def _major_minor(version: str) -> Optional[tuple]:
     return int(match.group(1)), int(match.group(2))
 
 
+def _openvino_genai_runtime_version() -> Optional[str]:
+    """Read the version the importable openvino_genai runtime reports about itself.
+
+    The patched Intel Arc wheel is built from a newer runtime than the version recorded in its
+    `dist-info` metadata, so the only honest source for the runtime series is
+    `openvino_genai.__version__`.
+
+    Returns:
+        Optional[str]: The runtime version string, or None when the module cannot be imported
+            or does not report one.
+    """
+    try:
+        import openvino_genai
+    except (ImportError, OSError):
+        return None
+    version = getattr(openvino_genai, "__version__", None)
+    return version if isinstance(version, str) and version.strip() else None
+
+
 def check_python() -> CheckResult:
     """Check the interpreter meets the project's floor of Python 3.10.
 
@@ -144,6 +163,7 @@ def check_openvino_versions(
     openvino_version: Any = _AUTO,
     genai_version: Any = _AUTO,
     tokenizers_version: Any = _AUTO,
+    runtime_version: Any = _AUTO,
 ) -> CheckResult:
     """Check that the OpenVINO runtime and its GenAI wheels share one release series.
 
@@ -152,11 +172,18 @@ def check_openvino_versions(
     "DLL load failed ... The specified procedure could not be found", which this project cannot
     fix from Python, so it is reported before a model load.
 
+    A wheel whose `dist-info` metadata trails its own runtime is not that failure. When the
+    distribution version and the runtime series disagree, the live `openvino_genai.__version__`
+    is the authority: a runtime on the same series as `openvino` is reported as a warning about
+    stale metadata, and only a genuinely skewed series is reported as a failure.
+
     Args:
         openvino_version: Runtime version; read from the installed distribution when omitted.
             Pass None to assert that the distribution is missing.
         genai_version: GenAI version; same rule.
         tokenizers_version: Tokenizers version; same rule.
+        runtime_version: Version reported by the importable openvino_genai module; read from the
+            module when omitted, and treated as unavailable when None.
 
     Returns:
         CheckResult: The observation.
@@ -179,6 +206,19 @@ def check_openvino_versions(
     if runtime_pair is None or genai_pair is None:
         return CheckResult("openvino_versions", UNKNOWN, "versions are not of the form 2026.4.1", value)
     if runtime_pair != genai_pair:
+        live_runtime = _openvino_genai_runtime_version() if runtime_version is _AUTO else runtime_version
+        live_pair = _major_minor(live_runtime or "")
+        if live_pair is not None and live_pair == runtime_pair:
+            value["openvino_genai_runtime"] = live_runtime
+            return CheckResult(
+                "openvino_versions",
+                WARN,
+                f"openvino {runtime} matches the live openvino_genai runtime {live_runtime}, "
+                f"but the openvino-genai dist-info metadata reports {genai}",
+                value,
+                "No action while openvino_genai imports: this wheel's dist-info records the upstream "
+                "build it was cut from, not the runtime it ships",
+            )
         return CheckResult(
             "openvino_versions",
             FAIL,

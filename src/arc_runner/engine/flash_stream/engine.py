@@ -161,8 +161,6 @@ class FlashStreamInferenceEngine(BaseEngine):
         x = np.ones((1, self._hidden_dim), dtype=np.float32)
 
         for step in range(max_tokens):
-            step_start = time.perf_counter()
-
             for layer_idx in range(self._layer_count):
                 if layer_idx + 1 < self._layer_count:
                     next_slot = (layer_idx + 1) % self.weight_manager.ring_buffer_slots

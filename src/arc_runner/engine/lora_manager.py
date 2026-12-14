@@ -331,7 +331,7 @@ class LoRAManager:
             try:
                 import openvino_genai as ov_genai
                 ov_adapter_instance = ov_genai.Adapter(str(weights_file))
-            except Exception as exc:
+            except Exception:
                 ov_adapter_instance = weights_file
 
             if len(self._cache) >= self._max_cached:

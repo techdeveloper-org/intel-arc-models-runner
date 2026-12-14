@@ -2,10 +2,10 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.26.0
+version: 1.27.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-02
+updated: 2026-12-03
 authors: [main session]
 reviewers: [user]
 ---
@@ -89,6 +89,42 @@ Structure only; no behaviour change except the import paths listed below.
 
 Not done: no new measurement was produced; `probe.json` was not regenerated (its stale
 `cpu`/`driver_versions` fields are unchanged).
+
+## Session 2026-12-03 (CLI) — issue #94: doctor false FAIL, tts --json payload, lint sweep
+
+Three defects from the #93 live audit, each with a red-first test in
+`tests/test_audit_polish_94.py` (five tests) and `tests/test_doctor.py` (two new cases).
+
+1. `arc-runner doctor` reported `FAIL openvino_versions` on a correctly working install. The
+   patched Intel Arc wheel records its upstream build in `dist-info` (`openvino-genai 2026.4.1.0`)
+   while shipping runtime `openvino_genai 2026.5.0.0-23-6f5124dc062`, so the distribution comparison
+   was wrong about the runtime. `check_openvino_versions()` now takes the live
+   `openvino_genai.__version__` as the authority when the distribution series differs: same series
+   as `openvino` is a `WARN` naming both values, a genuinely skewed series (or an unimportable
+   runtime) stays `FAIL`. Measured on this machine: `6 ok, 1 warn, 0 fail, 0 unknown`.
+2. `arc-runner tts --json` dumped the whole waveform (`res.model_dump_json`) — 33,600 floats for
+   one word. It now prints one compact JSON object with `output_file`, `sample_count`,
+   `sample_rate`, `duration_s`, `latency_s`, `rtf`, `device_used`, `voice_used`, `model_name`; the
+   samples stay in the WAV. Measured CPU run: `sample_count 33600`, `latency_s 3.85`, `rtf 2.75`,
+   12.4 s wall for the whole command.
+3. `ruff --select E9,F63,F7,F82,F841` is clean across `src` and `tests` after removing the unused
+   locals in `flash_stream/engine.py`, `lora_manager.py`, `video_engine.py`,
+   `orchestrator/slide_compositor.py` and three test modules. The dead `seed` assignment in
+   `video_engine.py` was not dropped silently: `VideoGenerationRequest.rng_seed` now reaches the
+   pipeline as `generator=CppStdGenerator(seed)`, the only channel OpenVINO 2026.5 offers
+   (`VideoGenerationConfig` has `generator`, not a seed number), and a test shows two generators
+   from one seed produce the same sequence.
+
+Kokoro on `--device GPU` does **not** hang, so no code changed: `arc-runner tts "Hello" --device GPU`
+completed with exit 0 in 62.09 s wall (39.44 s synthesis, RTF 28.17) against 12.45 s wall (3.85 s,
+RTF 2.75) on CPU, both producing the same 33,600 samples. The first-run cost is kernel compilation
+and dispatch of the small Kokoro graph on the iGPU; the honest guidance is CPU for short utterances
+until that compile is cached.
+
+Verification: `pytest -m "not hardware" -q` over 2771 selected tests exits 0 with the four documented
+platform skips; `check_docs_sync.py`, `check_delivery_docs.py` and `validate_bench_json.py` are clean.
+Not verified: nothing on the NPU, and no Studio UI work (the untracked `tests/test_ui_no_fake_data.py`
+from the in-progress Studio shell refactor has two failing assertions and was left untouched).
 
 ## Release 0.2.7 documentation (2026-11-07)
 
@@ -218,3 +254,4 @@ python scripts/validate_bench_json.py
 | 1.24.0 | 2026-11-07 | technical-writer-agent | Add release 0.2.7 section; link to stages/NPU-0.2.7/STAGE.md | release 0.2.7 documentation | pending |
 | 1.25.0 | 2026-12-02 | CLI session | Session 2026-12-02 section: four environment defects (DriverStore ze_loader shadowing, dropped loader handle, logs on stdout, OpenVINO wheel skew), perf-gate and stale-test fixes, `arc-runner doctor`, community files, honest README benchmark table, generated test matrix; suite 2719 passed / 4 skipped | record the fixes and the re-measured counts | pending |
 | 1.26.0 | 2026-12-02 | CLI session | Session 2026-12-02 part 2: repository restructure (scratch dissolved, package merges, generated output ignored) | keep git limited to useful files and give each directory one meaning | pending |
+| 1.27.0 | 2026-12-03 | CLI session | Session 2026-12-03: issue #94 (doctor runtime-vs-dist-info WARN, compact `tts --json` metadata, F841 sweep, `rng_seed` wired to `CppStdGenerator`), Kokoro GPU timing diagnostic | record the fixes, the measured doctor/TTS values and the GPU-versus-CPU Kokoro finding | pending |
