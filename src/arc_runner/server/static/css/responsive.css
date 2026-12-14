@@ -1,0 +1,274 @@
+/* ==========================================================================
+   Arc Runner - Responsive layer (per device tier)
+   --------------------------------------------------------------------------
+   The studio is laid out per tier, not squeezed from one sheet. Tiers:
+
+     compact  <= 639px      phone        drawer nav, 1 column, 44px targets
+     medium   640 - 1023px  tablet       drawer nav, 2 columns, 44px targets
+     wide     1024 - 1439px laptop       rail + panel, 2 columns, 32px targets
+     ultra    >= 1440px     desktop      rail + panel, 2-3 columns, 32px targets
+
+   Loaded last so it wins over the legacy sheet's ad-hoc breakpoints.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. Every tier: controls must be at least 32px tall (pointer minimum)
+   -------------------------------------------------------------------------- */
+
+.btn-sm {
+    min-height: var(--sp-32);
+    height: auto;
+    padding-top: var(--sp-4);
+    padding-bottom: var(--sp-4);
+}
+
+/* Range inputs keep their thin track but get a full-height hit area. */
+.input-range,
+.lora-slider {
+    min-height: var(--sp-32);
+}
+
+/* --------------------------------------------------------------------------
+   1. Compact - phone
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 639px) {
+    :root {
+        --content-pad-inline: var(--sp-12);
+        --card-padding: var(--sp-12);
+    }
+
+    /* Touch targets. */
+    .btn,
+    .btn-sm,
+    .icon-btn,
+    .nav-item {
+        min-height: var(--touch-target);
+    }
+
+    .form-select,
+    .form-input {
+        min-height: var(--touch-target);
+    }
+
+    /* Tables become stacked records: one row per model, label above value. */
+    .data-table thead {
+        display: none;
+    }
+
+    .data-table,
+    .data-table tbody,
+    .data-table tr,
+    .data-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .data-table tr {
+        height: auto;
+        padding: var(--sp-12) 0;
+        border-bottom: 1px solid var(--color-border-subtle);
+    }
+
+    .data-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--sp-12);
+        height: auto;
+        padding: var(--sp-2) 0;
+        text-align: right;
+    }
+
+    .data-table td::before {
+        content: attr(data-label);
+        flex: 0 0 auto;
+        font-family: var(--font-family-mono);
+        font-size: var(--text-chrome-eyebrow);
+        letter-spacing: var(--tracking-chrome-eyebrow);
+        text-transform: uppercase;
+        color: var(--color-text-muted);
+        text-align: left;
+    }
+
+    .data-table td:last-child {
+        justify-content: stretch;
+    }
+
+    .data-table td:last-child .btn {
+        width: 100%;
+        margin-top: var(--sp-4);
+    }
+
+    /* Studio: the page scrolls again so the step dock can pin to the viewport. */
+    body[data-workspace="studio"] .main-content {
+        overflow-y: auto;
+    }
+
+    body[data-workspace="studio"] .tab-pane.active {
+        height: auto;
+        min-height: 0;
+    }
+
+    body[data-workspace="studio"] .studio-saas-shell,
+    body[data-workspace="studio"] .studio-stage-panel {
+        overflow: visible;
+        height: auto;
+    }
+
+    body[data-workspace="studio"] .studio-stage-actions {
+        position: sticky;
+        bottom: 0;
+        padding: var(--sp-12) 0;
+        background: var(--color-surface-card);
+        border-top: 1px solid var(--color-border-subtle);
+    }
+
+    body[data-workspace="studio"] .studio-stage-actions .btn {
+        width: 100%;
+    }
+
+    /* Page head: one line of context, one title. */
+    .page-head {
+        padding-top: var(--sp-12);
+        padding-bottom: var(--sp-8);
+    }
+
+    .subtitle {
+        font-size: var(--text-chrome-nav);
+    }
+
+    .grid-dashboard {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .topbar-actions .status-cluster {
+        display: none;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   2. Medium - tablet
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 640px) and (max-width: 1023px) {
+    :root {
+        --content-pad-inline: var(--sp-16);
+    }
+
+    .btn,
+    .btn-sm,
+    .icon-btn,
+    .nav-item,
+    .form-select,
+    .form-input {
+        min-height: var(--touch-target);
+    }
+
+    /* Two panels per row once the content area clears 700px. */
+    .grid-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grid-dashboard > .full-width {
+        grid-column: 1 / -1;
+    }
+
+    /* Tables scroll horizontally rather than crushing columns. */
+    .table-responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .data-table {
+        min-width: 44rem;
+    }
+
+    body[data-workspace="studio"] .studio-brief-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   3. Wide - laptop
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 1024px) and (max-width: 1439px) {
+    .grid-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grid-dashboard > .full-width {
+        grid-column: 1 / -1;
+    }
+
+    .table-responsive {
+        overflow-x: auto;
+    }
+}
+
+/* --------------------------------------------------------------------------
+   4. Ultra - desktop
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 1440px) {
+    :root {
+        --content-pad-inline: var(--sp-32);
+    }
+
+    .grid-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .grid-dashboard > .full-width {
+        grid-column: 1 / -1;
+    }
+
+    #tab-cockpit .metrics-column {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* --------------------------------------------------------------------------
+   5. Coarse pointer - any tier that is actually a finger
+   -------------------------------------------------------------------------- */
+
+@media (pointer: coarse) {
+    .btn,
+    .btn-sm,
+    .icon-btn,
+    .nav-item,
+    .form-select,
+    .form-input,
+    .chat-suggestion,
+    .wizard-pill {
+        min-height: var(--touch-target);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   6. Compound controls: the label is the target, not the native box
+   -------------------------------------------------------------------------- */
+
+.checkbox-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-8);
+    min-height: var(--sp-32);
+    padding: 0 var(--sp-4);
+    cursor: pointer;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+    width: var(--sp-16);
+    height: var(--sp-16);
+    accent-color: var(--color-accent-arc);
+    cursor: pointer;
+}
+
+@media (pointer: coarse) {
+    .checkbox-inline {
+        min-height: var(--touch-target);
+    }
+}

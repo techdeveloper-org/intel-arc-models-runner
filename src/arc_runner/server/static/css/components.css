@@ -1,0 +1,555 @@
+/* ==========================================================================
+   Arc Runner - Content components (chat workspace)
+   --------------------------------------------------------------------------
+   Chat anatomy: header strip, conversation measure, composer, telemetry
+   ribbon. Values derive from tokens: --measure (66ch reading measure),
+   --touch-target (44px), --card-padding, --sp-* and the elevation ladder.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Frame
+   -------------------------------------------------------------------------- */
+
+.chat-container.glass-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+}
+
+.chat-container .chat-layout {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 0;
+}
+
+.chat-container .chat-workspace {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* --------------------------------------------------------------------------
+   2. Header strip: model, silicon, status, actions
+   -------------------------------------------------------------------------- */
+
+.chat-container .chat-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--sp-12) var(--sp-16);
+    padding: var(--sp-12) var(--sp-16);
+    border-bottom: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-card);
+}
+
+.model-selector-group,
+.device-selector-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-4);
+    min-width: 0;
+}
+
+.chat-container .chat-header label {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--tracking-chrome-eyebrow);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.chat-container .chat-header .form-select {
+    min-width: 15rem;
+    max-width: 22rem;
+    height: var(--control-height);
+}
+
+.chat-model-note {
+    font-size: var(--text-chrome-eyebrow);
+    color: var(--color-text-muted);
+}
+
+.chat-container .chat-header-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-8);
+    margin-left: auto;
+}
+
+.chat-live-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-8);
+    height: var(--control-height);
+    padding: 0 var(--sp-12);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-canvas-sunken);
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+}
+
+.chat-live-status .status-dot {
+    width: var(--sp-8);
+    height: var(--sp-8);
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-emerald);
+}
+
+.chat-live-status[data-state="error"] .status-dot {
+    background: var(--color-accent-coral);
+}
+
+.chat-live-status[data-state="streaming"] .status-dot {
+    background: var(--color-accent-arc);
+}
+
+/* --------------------------------------------------------------------------
+   3. Conversation: one reading measure, even rhythm
+   -------------------------------------------------------------------------- */
+
+.chat-container .chat-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: var(--sp-24) var(--sp-24) var(--sp-16);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-16);
+}
+
+.message {
+    max-width: 100%;
+}
+
+.message-bubble {
+    max-width: var(--measure);
+    padding: var(--sp-12) var(--sp-16);
+    border-radius: var(--card-radius);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-canvas-sunken);
+    font-size: var(--text-chrome-body);
+    line-height: 1.6;
+}
+
+.message.is-user .message-bubble {
+    background: var(--color-accent-arc-soft);
+    border-color: oklch(0.795 0.125 235 / 0.28);
+}
+
+.message-bubble pre {
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+/* --------------------------------------------------------------------------
+   4. Composer
+   -------------------------------------------------------------------------- */
+
+.chat-container .chat-input-row {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--sp-8);
+    padding: var(--sp-12) var(--sp-16);
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-surface-card);
+}
+
+.chat-container .chat-input {
+    flex: 1 1 auto;
+    min-height: var(--touch-target);
+    max-height: 12rem;
+    padding: var(--sp-12) var(--sp-16);
+    border-radius: var(--card-radius);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-canvas-sunken);
+    color: var(--color-text-primary);
+    font-family: inherit;
+    font-size: var(--text-chrome-body);
+    line-height: 1.5;
+    resize: none;
+}
+
+.chat-container .chat-input:focus-visible {
+    border-color: var(--color-accent-arc);
+    outline: none;
+    box-shadow: 0 0 0 var(--focus-ring-width) var(--color-accent-arc-soft);
+}
+
+.chat-container #chat-submit,
+.chat-container #chat-stop,
+.chat-container .chat-image-unavailable {
+    min-height: var(--touch-target);
+    min-width: var(--touch-target);
+}
+
+.chat-input-hint {
+    padding: 0 var(--sp-16) var(--sp-12);
+    font-size: var(--text-chrome-eyebrow);
+    color: var(--color-text-muted);
+    background: var(--color-surface-card);
+}
+
+/* --------------------------------------------------------------------------
+   5. Telemetry ribbon and history panel
+   -------------------------------------------------------------------------- */
+
+.chat-container .chat-telemetry-ribbon {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: var(--sp-8) var(--sp-16);
+    padding: var(--sp-8) var(--sp-16);
+    border-top: 1px solid var(--color-border-subtle);
+    background: var(--color-canvas-sunken);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+}
+
+.chat-container .chat-telemetry-ribbon .ribbon-label {
+    display: block;
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.chat-container .chat-telemetry-ribbon .ribbon-item > span:last-child {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-nav);
+    color: var(--color-text-primary);
+}
+
+.chat-container .chat-history-panel {
+    width: 15.5rem;
+    flex: 0 0 auto;
+    padding: var(--sp-16);
+    border-right: 1px solid var(--color-border-subtle);
+    background: var(--color-canvas-sunken);
+}
+
+.chat-container .history-eyebrow {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    letter-spacing: var(--tracking-chrome-eyebrow);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.chat-container .chat-suggestion {
+    min-height: var(--sp-32);
+}
+
+/* --------------------------------------------------------------------------
+   6. Responsive: stack the header, keep the composer visible
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 1024px) {
+    .chat-container .chat-header {
+        align-items: stretch;
+        gap: var(--sp-8);
+    }
+
+    .chat-container .chat-header .form-select {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .model-selector-group,
+    .device-selector-group {
+        flex: 1 1 12rem;
+    }
+
+    .chat-container .chat-header-actions {
+        width: 100%;
+        margin-left: 0;
+        flex-wrap: wrap;
+    }
+
+    .chat-container .chat-messages {
+        padding: var(--sp-16) var(--sp-16) var(--sp-8);
+    }
+}
+
+/* --------------------------------------------------------------------------
+   7. Compaction: the header, ribbon and hint must not eat the conversation
+   -------------------------------------------------------------------------- */
+
+.chat-container .chat-header {
+    align-items: center;
+    flex-wrap: nowrap;
+}
+
+.chat-container .chat-header-actions {
+    flex-wrap: nowrap;
+}
+
+/* The reassurance line repeats what the page subtitle already says. */
+.chat-container .chat-model-note {
+    display: none;
+}
+
+@media (max-width: 1024px) {
+    .chat-container .chat-header {
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: var(--sp-8);
+        padding: var(--sp-8) var(--sp-12);
+    }
+
+    .chat-container .chat-header .form-select {
+        height: var(--control-height-sm);
+        font-size: var(--text-chrome-eyebrow);
+    }
+
+    .chat-container .chat-header label {
+        font-size: 9.5px;
+    }
+
+    .chat-container .chat-header-actions {
+        gap: var(--sp-4);
+    }
+
+    .chat-container .chat-header-actions .btn {
+        height: var(--control-height-sm);
+        padding: 0 var(--sp-8);
+        font-size: var(--text-chrome-eyebrow);
+    }
+
+    .chat-container .chat-telemetry-ribbon {
+        display: flex;
+        gap: var(--sp-16);
+        overflow-x: auto;
+        padding: var(--sp-8) var(--sp-12);
+        scrollbar-width: none;
+    }
+
+    .chat-container .chat-telemetry-ribbon::-webkit-scrollbar {
+        display: none;
+    }
+
+    .chat-container .chat-telemetry-ribbon .ribbon-item {
+        flex: 0 0 auto;
+    }
+
+    .chat-container .chat-input-hint {
+        display: none;
+    }
+
+    .chat-container .chat-messages {
+        padding: var(--sp-12);
+        gap: var(--sp-12);
+    }
+
+    .chat-container .chat-input-row {
+        padding: var(--sp-8) var(--sp-12);
+    }
+}
+
+@media (max-width: 720px) {
+    /* Model and silicon share one row so the conversation keeps the room. */
+    .chat-container .model-selector-group,
+    .chat-container .device-selector-group {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .chat-container .chat-header-actions {
+        justify-content: space-between;
+    }
+
+    .chat-container .chat-workspace .coding-quick-pills {
+        display: none;
+    }
+}
+
+/* ==========================================================================
+   Data tables and list rows (Ollama/GGUF table, Model Hub rows)
+   --------------------------------------------------------------------------
+   One row grid for every model list: 44px rows, 36px header, 16px inline
+   padding, tabular figures, hairline separators. No zebra striping - the
+   hairline and the hover state already carry the row.
+   ========================================================================== */
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-chrome-nav);
+    margin: 0;
+}
+
+.data-table thead th {
+    height: var(--table-head-height);
+    padding: 0 var(--row-pad-inline);
+    border-bottom: 1px solid var(--color-border-subtle);
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--tracking-chrome-eyebrow);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    text-align: left;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.data-table tbody tr {
+    height: var(--row-height);
+    border-bottom: 1px solid var(--color-border-subtle);
+    transition: background var(--duration-interaction) var(--ease-out);
+}
+
+.data-table tbody tr:hover {
+    background: oklch(1 0 0 / 0.03);
+}
+
+.data-table tbody tr:last-child {
+    border-bottom: 0;
+}
+
+.data-table tbody td {
+    padding: 0 var(--row-pad-inline);
+    vertical-align: middle;
+    color: var(--color-text-secondary);
+}
+
+.data-table tbody td:first-child {
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-medium);
+}
+
+.data-table td.is-numeric,
+.data-table th.is-numeric,
+.data-table td.font-mono {
+    text-align: right;
+    font-family: var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.data-table td:last-child,
+.data-table th:last-child {
+    text-align: right;
+}
+
+/* Hub rows share the same grid as the table. */
+.hub-card {
+    min-height: var(--row-height);
+}
+
+.hub-card .hub-row-meta dd {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Hub availability marker: real state, never an assumption. */
+.hub-row-availability {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: var(--sp-2) var(--sp-8);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border-subtle);
+    color: var(--color-text-muted);
+}
+
+.hub-row-availability[data-state="installed"] {
+    color: var(--color-accent-emerald);
+    border-color: oklch(0.75 0.18 150 / 0.35);
+}
+
+.hub-row-availability[data-state="unknown"] {
+    border-style: dashed;
+}
+
+/* ==========================================================================
+   Studio wizard (three steps: brief, storyboard, render)
+   --------------------------------------------------------------------------
+   A process, so the steps are numbered and sequential: current step is the only
+   accent, completed steps turn emerald, the rest stay quiet. Step height 32px
+   on the 8-pt grid; the step's actions stay pinned (shell.css owns the dock).
+   ========================================================================== */
+
+.wizard-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-8);
+    height: var(--step-height);
+    padding: 0 var(--sp-12);
+    border-radius: var(--radius-pill);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-family: var(--font-family-sans);
+    font-size: var(--text-chrome-nav);
+    font-weight: var(--font-weight-medium);
+    cursor: pointer;
+    transition: color var(--duration-interaction) var(--ease-out),
+                background var(--duration-interaction) var(--ease-out),
+                border-color var(--duration-interaction) var(--ease-out);
+}
+
+.wizard-pill:hover {
+    color: var(--color-text-secondary);
+    background: oklch(1 0 0 / 0.04);
+}
+
+.wizard-pill .wizard-num {
+    display: inline-grid;
+    place-items: center;
+    width: var(--sp-20);
+    height: var(--sp-20);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-canvas-sunken);
+    color: var(--color-text-muted);
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+}
+
+.wizard-pill.active,
+.wizard-pill[aria-current="step"] {
+    color: var(--color-text-primary);
+    background: var(--color-accent-arc-soft);
+    border-color: oklch(0.795 0.125 235 / 0.35);
+}
+
+.wizard-pill.active .wizard-num,
+.wizard-pill[aria-current="step"] .wizard-num {
+    color: var(--color-canvas-sunken);
+    background: var(--color-accent-arc);
+    border-color: transparent;
+}
+
+.wizard-pill.completed,
+.wizard-pill[data-complete="true"] {
+    color: var(--color-accent-emerald);
+    border-color: oklch(0.75 0.18 150 / 0.30);
+}
+
+.wizard-pill.completed .wizard-num,
+.wizard-pill[data-complete="true"] .wizard-num {
+    color: var(--color-canvas-sunken);
+    background: var(--color-accent-emerald);
+    border-color: transparent;
+}
+
+.wizard-sep {
+    color: var(--color-text-muted);
+    opacity: 0.5;
+}
+
+.studio-wizard-pills {
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border-subtle);
+    background: var(--color-canvas-sunken);
+    padding: var(--sp-4);
+}

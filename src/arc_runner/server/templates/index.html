@@ -3,110 +3,171 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#090A0F">
+    <meta name="description" content="Local OpenVINO model studio for Intel Arc GPUs and AI Boost NPUs: chat, multimodal, benchmarks and silicon telemetry on one machine.">
     <title>Intel® Arc™ Model Studio | Dual-Silicon Local LLM Runner</title>
-    <link rel="stylesheet" href="/static/css/tokens.css?v=20261031-ultra">
-    <link rel="stylesheet" href="/static/css/style.css?v=20261031-ultra">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/tokens.css?v=20261212-chrome">
+    <link rel="stylesheet" href="/static/css/style.css?v=20261212-chrome">
+    <link rel="stylesheet" href="/static/css/shell.css?v=20261212-chrome">
+    <link rel="stylesheet" href="/static/css/components.css?v=20261212-chat">
+    <link rel="stylesheet" href="/static/css/responsive.css?v=20261212-tiers">
+    <link rel="stylesheet" href="/static/css/chrome.css?v=20261212-chrome">
 </head>
 <body class="dark-theme">
     <div class="app-layout">
         <!-- Sidebar Navigation -->
-        <aside class="sidebar">
-            <div class="brand">
-                <div class="logo-icon">
-                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
-                        <polygon points="12 2 2 7 12 12 22 7 12 2" stroke="url(#intel-grad)"/>
-                        <polyline points="2 17 12 22 22 17" stroke="url(#intel-grad)"/>
-                        <polyline points="2 12 12 17 22 12" stroke="url(#intel-grad)"/>
-                        <defs>
-                            <linearGradient id="intel-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stop-color="#00C7FD"/>
-                                <stop offset="100%" stop-color="#0071C5"/>
-                            </linearGradient>
-                        </defs>
-                    </svg>
-                </div>
-                <div class="brand-text">
-                    <span class="brand-title">Arc Runner</span>
-                    <span class="brand-badge">Dual-Silicon</span>
-                </div>
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar" id="app-sidebar">
+            <div class="sidebar-brand">
+                <a class="brand" href="/cockpit" aria-label="Arc Runner home">
+                    <span class="logo-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                            <polygon points="12 2 2 7 12 12 22 7 12 2" stroke="url(#intel-grad)"/>
+                            <polyline points="2 17 12 22 22 17" stroke="url(#intel-grad)"/>
+                            <polyline points="2 12 12 17 22 12" stroke="url(#intel-grad)"/>
+                            <defs>
+                                <linearGradient id="intel-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="var(--color-accent-arc)"/>
+                                    <stop offset="100%" stop-color="var(--color-accent-arc-deep)"/>
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                    </span>
+                    <span class="brand-text">
+                        <span class="brand-title">Arc Runner</span>
+                        <span class="brand-badge">Dual-Silicon</span>
+                    </span>
+                </a>
+                <button type="button" id="btn-toggle-sidebar" class="icon-btn rail-toggle" title="Collapse sidebar (Ctrl B)" aria-label="Collapse sidebar" aria-expanded="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+                </button>
             </div>
 
-            <nav class="nav-menu">
-                <a class="nav-item active" href="/cockpit" data-tab="tab-cockpit">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
-                    <span>Silicon Cockpit</span>
-                </a>
-                <a class="nav-item" href="/chat" data-tab="tab-chat">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                    <span>Chat Playground</span>
-                </a>
-                <a class="nav-item" href="/audio" data-tab="tab-audio">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                    <span>Audio & Voice</span>
-                </a>
-                <a class="nav-item" href="/vision" data-tab="tab-vision">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                    <span>Vision & Video</span>
-                </a>
-                <a class="nav-item" href="/models/ollama" data-tab="tab-ollama">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-                    <span>Ollama & GGUF</span>
-                </a>
-                <a class="nav-item" href="/models/hub" data-tab="tab-hub">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-                    <span>Model Hub</span>
-                </a>
-                <a class="nav-item" href="/benchmarks" data-tab="tab-benchmark">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                    <span>Benchmarks</span>
-                </a>
-                <a class="nav-item" href="/embeddings" data-tab="tab-embeddings">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
-                    <span>NPU Embeddings</span>
-                </a>
-                <a class="nav-item" href="/studio" data-tab="tab-studio">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
-                        <polygon points="23 7 16 12 23 17 23 7"/>
-                        <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
-                    </svg>
-                    <span>MultiModal Studio</span>
-                </a>
+            <button type="button" class="cmd-trigger" id="btn-command-palette" aria-haspopup="dialog" aria-controls="command-palette" title="Search screens and actions (Ctrl K)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+                <span class="cmd-trigger-label">Jump to anything</span>
+                <kbd class="kbd">Ctrl K</kbd>
+            </button>
+
+            <nav class="nav-menu" aria-label="Studio sections">
+                <div class="nav-group">
+                    <div class="nav-group-label">Create</div>
+                    <a class="nav-item" href="/chat" data-tab="tab-chat">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                        <span>Chat Playground</span>
+                    </a>
+                    <a class="nav-item" href="/studio" data-tab="tab-studio">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                            <polygon points="23 7 16 12 23 17 23 7"/>
+                            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+                        </svg>
+                        <span>MultiModal Studio</span>
+                    </a>
+                    <a class="nav-item" href="/audio" data-tab="tab-audio">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                        <span>Audio &amp; Voice</span>
+                    </a>
+                    <a class="nav-item" href="/vision" data-tab="tab-vision">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        <span>Vision &amp; Video</span>
+                    </a>
+                </div>
+
+                <div class="nav-group">
+                    <div class="nav-group-label">System &amp; Models</div>
+                    <a class="nav-item" href="/cockpit" data-tab="tab-cockpit">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+                        <span>Silicon Cockpit</span>
+                    </a>
+                    <a class="nav-item" href="/models/ollama" data-tab="tab-ollama">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+                        <span>Ollama &amp; GGUF</span>
+                    </a>
+                    <a class="nav-item" href="/models/hub" data-tab="tab-hub">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                        <span>Model Hub</span>
+                    </a>
+                    <a class="nav-item" href="/benchmarks" data-tab="tab-benchmark">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                        <span>Benchmarks</span>
+                    </a>
+                    <a class="nav-item" href="/embeddings" data-tab="tab-embeddings">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                        <span>NPU Embeddings</span>
+                    </a>
+                </div>
             </nav>
 
             <div class="sidebar-footer">
                 <div class="hardware-pill">
-                    <span class="pulse-dot"></span>
+                    <span class="pulse-dot" aria-hidden="true"></span>
                     <span id="active-device-indicator">GPU: Intel Arc (Ready)</span>
+                </div>
+                <div class="sidebar-meta">
+                    <span>Local runtime</span>
+                    <span id="sidebar-version">OpenVINO</span>
                 </div>
             </div>
         </aside>
 
         <!-- Main Workspace -->
-        <main class="main-content">
-            <!-- Header Bar -->
+        <!-- Main Workspace -->
+        <main class="main-content" id="main-content">
+            <!-- Application chrome: breadcrumb + live silicon status -->
             <header class="top-bar">
-                <div class="header-left">
-                    <h1 id="page-title">Intel® Arc™ Model Studio</h1>
-                    <span class="subtitle" id="header-hardware-subtitle">Level Zero Heterogeneous Engine Telemetry</span>
+                <div class="topbar-left">
+                    <button type="button" class="icon-btn mobile-only" id="btn-nav-drawer" aria-controls="app-sidebar" aria-expanded="false" aria-label="Open navigation">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                    </button>
+                    <nav class="breadcrumb" id="breadcrumb" aria-label="Breadcrumb">
+                        <a href="/cockpit">Studio</a>
+                        <span class="sep" aria-hidden="true">/</span>
+                        <span class="current" id="breadcrumb-current">Silicon Cockpit</span>
+                    </nav>
                 </div>
-                <div class="header-right">
-                    <div class="telemetry-chip">
-                        <span class="chip-label">Server</span>
-                        <span class="chip-value text-cyan" id="header-server-status">:11434 OK</span>
-                    </div>
-                    <div class="telemetry-chip">
-                        <span class="chip-label">Silicon Target</span>
-                        <span class="chip-value text-cyan" id="header-device-chip">Detecting Silicon...</span>
-                    </div>
-                    <div class="telemetry-chip">
-                        <span class="chip-label">Active Model</span>
-                        <span class="chip-value text-emerald" id="header-model-chip">Ready</span>
+                <div class="topbar-actions">
+                    <button type="button" class="icon-btn mobile-only" data-palette-open aria-label="Search screens and actions" title="Search screens and actions">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+                    </button>
+                    <div class="status-cluster" aria-label="Live runtime status">
+                        <div class="telemetry-chip">
+                            <span class="chip-label">Server</span>
+                            <span class="chip-value" id="header-server-status">checking</span>
+                        </div>
+                        <div class="telemetry-chip">
+                            <span class="chip-label">Silicon</span>
+                            <span class="chip-value" id="header-device-chip">Detecting silicon...</span>
+                        </div>
+                        <div class="telemetry-chip">
+                            <span class="chip-label">Model</span>
+                            <span class="chip-value" id="header-model-chip">unknown</span>
+                        </div>
                     </div>
                 </div>
             </header>
+
+            <!-- Per-route title block -->
+            <div class="page-head">
+                <div class="page-head-text">
+                    <span class="page-eyebrow" id="page-eyebrow">Studio</span>
+                    <h1 id="page-title">Intel® Arc™ Model Studio</h1>
+                    <span class="subtitle" id="header-hardware-subtitle">Level Zero Heterogeneous Engine Telemetry</span>
+                </div>
+                <div class="page-head-actions">
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-command-palette-top" data-palette-open title="Search screens and actions (Ctrl K)">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+                        <span>Commands</span>
+                    </button>
+                    <button type="button" id="btn-unload-memory" class="btn btn-secondary btn-sm" title="Unload cached models and free VRAM/RAM">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+                        <span>Free memory</span>
+                    </button>
+                </div>
+            </div>
 
             <!-- TAB 1: SILICON COCKPIT -->
             <section id="tab-cockpit" class="tab-pane active">
@@ -124,31 +185,49 @@
                             <div class="gauge-column">
                                 <svg class="radial-gauge-svg" viewBox="0 0 140 140" width="130" height="130">
                                     <circle cx="70" cy="70" r="54" fill="none" stroke="rgba(255, 255, 255, 0.08)" stroke-width="12"/>
-                                    <circle id="gpu-vram-radial" cx="70" cy="70" r="54" fill="none" stroke="var(--color-accent-arc)" stroke-width="12" stroke-linecap="round" stroke-dasharray="339.29" stroke-dashoffset="254.46" transform="rotate(-90 70 70)"/>
-                                    <text id="gpu-vram-radial-text" x="70" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="var(--color-text-primary)">25%</text>
-                                    <text x="70" y="86" text-anchor="middle" font-size="10" fill="var(--color-text-muted)" letter-spacing="0.05em">VRAM ALLOC</text>
+                                    <circle id="gpu-vram-radial" cx="70" cy="70" r="54" fill="none" stroke="var(--color-accent-arc)" stroke-width="12" stroke-linecap="round" stroke-dasharray="339.29" stroke-dashoffset="339.29" transform="rotate(-90 70 70)"/>
+                                    <text id="gpu-vram-radial-text" x="70" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="var(--color-text-primary)">--</text>
+                                    <text id="gpu-ring-label" x="70" y="86" text-anchor="middle" font-size="10" fill="var(--color-text-muted)" letter-spacing="0.05em">MEMORY USED</text>
+                                </svg>
+                                <svg id="gpu-trace" class="spark" viewBox="0 0 120 28" preserveAspectRatio="none" role="img" aria-label="Measured memory utilisation history">
+                                    <polyline id="gpu-trace-line" points="" fill="none" stroke="var(--color-accent-arc)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
                                 </svg>
                             </div>
+                            <p class="card-capability">
+                                <span id="gpu-arch">Xe-LPG (Meteor Lake)</span>
+                                <span class="cap-sep">&middot;</span>
+                                <span id="gpu-usm-badge">Unified Shared Memory</span>
+                                <span class="cap-sep">&middot;</span>
+                                <span>DPAS matrix units</span>
+                            </p>
                             <div class="metrics-column">
                                 <div class="metric-row">
-                                    <span class="metric-label">Architecture</span>
-                                    <span class="metric-val" id="gpu-arch">Xe-LPG (Meteor Lake)</span>
+                                    <span class="metric-label">Device Memory</span>
+                                    <span class="metric-val" id="gpu-mem-total">--</span>
                                 </div>
                                 <div class="metric-row">
-                                    <span class="metric-label">Memory Architecture</span>
-                                    <span class="metric-val text-cyan" id="gpu-usm-badge">Unified Shared Memory (USM)</span>
+                                    <span class="metric-label">Free Memory</span>
+                                    <span class="metric-val" id="gpu-mem-free">--</span>
                                 </div>
                                 <div class="metric-row">
-                                    <span class="metric-label">Matrix Acceleration</span>
-                                    <span class="metric-val">DPAS (Dot Product Systolic)</span>
+                                    <span class="metric-label">Core Frequency</span>
+                                    <span class="metric-val" id="gpu-freq">--</span>
+                                </div>
+                                <div class="metric-row">
+                                    <span class="metric-label">Package Power</span>
+                                    <span class="metric-val" id="gpu-power">--</span>
+                                </div>
+                                <div class="metric-row">
+                                    <span class="metric-label">Core Temperature</span>
+                                    <span class="metric-val" id="gpu-temp">--</span>
                                 </div>
                                 <div class="metric-progress-group">
                                     <div class="progress-labels">
-                                        <span>Unified VRAM Buffer</span>
-                                        <span id="gpu-vram-text">System / Shared Memory</span>
+                                        <span>Device memory in use</span>
+                                        <span id="gpu-vram-text">awaiting measurement</span>
                                     </div>
                                     <div class="progress-bar-bg">
-                                        <div class="progress-bar-fill fill-intel" id="gpu-vram-bar" style="width: 25%;"></div>
+                                        <div class="progress-bar-fill fill-intel" id="gpu-vram-bar" style="width: 0%;"></div>
                                     </div>
                                 </div>
                             </div>
@@ -168,9 +247,9 @@
                             <div class="gauge-column">
                                 <svg class="radial-gauge-svg" viewBox="0 0 140 140" width="130" height="130">
                                     <circle cx="70" cy="70" r="54" fill="none" stroke="rgba(255, 255, 255, 0.08)" stroke-width="12"/>
-                                    <circle id="npu-radial-gauge" cx="70" cy="70" r="54" fill="none" stroke="var(--color-accent-emerald)" stroke-width="12" stroke-linecap="round" stroke-dasharray="339.29" stroke-dashoffset="305.36" transform="rotate(-90 70 70)"/>
-                                    <text id="npu-radial-text" x="70" y="66" text-anchor="middle" font-size="20" font-weight="700" fill="var(--color-text-primary)">10%</text>
-                                    <text x="70" y="86" text-anchor="middle" font-size="10" fill="var(--color-text-muted)" letter-spacing="0.05em">NPU LOAD</text>
+                                    <circle id="npu-radial-gauge" cx="70" cy="70" r="54" fill="none" stroke="var(--color-accent-emerald)" stroke-width="12" stroke-linecap="round" stroke-dasharray="339.29" stroke-dashoffset="339.29" transform="rotate(-90 70 70)"/>
+                                    <text id="npu-radial-text" x="70" y="66" text-anchor="middle" font-size="16" font-weight="700" fill="var(--color-text-primary)">IDLE</text>
+                                    <text x="70" y="86" text-anchor="middle" font-size="10" fill="var(--color-text-muted)" letter-spacing="0.05em">NPU STATE</text>
                                 </svg>
                             </div>
                             <div class="metrics-column">
@@ -179,22 +258,18 @@
                                     <span class="metric-val" id="npu-gen">Intel NPU 3720</span>
                                 </div>
                                 <div class="metric-row">
-                                    <span class="metric-label">Power Consumption</span>
-                                    <span class="metric-val text-emerald">5.2 Watts TDP</span>
+                                    <span class="metric-label">Workload State</span>
+                                    <span class="metric-val" id="npu-state">idle</span>
                                 </div>
                                 <div class="metric-row">
                                     <span class="metric-label">Speculative Role</span>
                                     <span class="metric-val">Zero-VRAM Low-Power Draft</span>
                                 </div>
-                                <div class="metric-progress-group">
-                                    <div class="progress-labels">
-                                        <span>Systolic Compute Load</span>
-                                        <span id="npu-load-text">Idle / Ready for Drafting</span>
-                                    </div>
-                                    <div class="progress-bar-bg">
-                                        <div class="progress-bar-fill fill-emerald" id="npu-load-bar" style="width: 10%;"></div>
-                                    </div>
+                                <div class="metric-row">
+                                    <span class="metric-label">Resident NPU Engines</span>
+                                    <span class="metric-val" id="npu-engines">none</span>
                                 </div>
+                                <p class="metric-note" id="npu-note">Utilisation is not exposed by the driver; the studio reports the NPU engines it has loaded.</p>
                             </div>
                         </div>
                     </div>
@@ -393,6 +468,14 @@
                         <button type="button" id="btn-remove-image" class="btn-remove-image" title="Remove image">&times;</button>
                     </div>
 
+                    <!-- Coding & Prompt Quick Pills -->
+                    <div class="coding-quick-pills" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+                        <button type="button" class="btn-anchor-preset btn-code-pill" data-code-prompt="Write clean, production-ready Python/TypeScript code with docstrings and edge-case handling for: ">💻 Write Code</button>
+                        <button type="button" class="btn-anchor-preset btn-code-pill" data-code-prompt="Find the root cause of this bug and provide a minimal, tested fix: ">🐛 Debug</button>
+                        <button type="button" class="btn-anchor-preset btn-code-pill" data-code-prompt="Refactor this code for clarity, zero duplication, and O(n) efficiency: ">⚡ Refactor</button>
+                        <button type="button" class="btn-anchor-preset btn-code-pill" data-code-prompt="Design a clean system architecture and API contract for: ">🏗️ Architecture</button>
+                    </div>
+
                     <!-- Chat Input Form -->
                     <form id="chat-form" class="chat-input-row">
                         <label for="chat-image-input" class="btn btn-secondary btn-icon chat-image-unavailable" title="Image input is not connected to chat yet" aria-label="Image input unavailable">
@@ -552,7 +635,7 @@
                                         </div>
                                     </div>
                                     <div id="stt-output-box" class="content-output-box">
-                                        <div class="text-muted italic">Transcribed text will appear here with exact timestamp and speech alignment...</div>
+                                        <div class="text-muted italic">No transcription yet - choose an audio file and press Start Transcription.</div>
                                     </div>
                                 </div>
                             </div>
@@ -742,7 +825,7 @@
                                     <div class="viewport-canvas-container" id="img-viewport-box">
                                         <div class="viewport-placeholder" id="img-viewport-placeholder">
                                             <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" class="text-muted mb-2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                                            <div class="text-muted">Generated image will render directly onto this high-res canvas</div>
+                                            <div class="text-muted">No image yet - set a prompt and press Synthesize Image.</div>
                                         </div>
                                         <img id="img-output-preview" src="" alt="Synthesized image preview" class="viewport-rendered-image hidden">
                                     </div>
@@ -953,7 +1036,7 @@
                         </div>
                     </div>
                     <div id="bench-results" class="bench-results-area">
-                        <p class="text-muted text-center">Click 'Run Benchmark' to measure TTFT, TPOT, and decode throughput on target silicon.</p>
+                        <p class="text-muted text-center">No run yet - press Run Benchmark to measure TTFT, TPOT and decode throughput on this silicon.</p>
                     </div>
                 </div>
             </section>
@@ -1008,202 +1091,312 @@
                     </div>
 
                     <div id="embed-results" class="embed-results-area" style="margin-top: 24px;">
-                        <p class="text-muted text-center">Click 'Compute Cosine Similarity' to benchmark NPU vector embedding generation and semantic similarity.</p>
+                        <p class="text-muted text-center">No result yet - press Compute Cosine Similarity to measure embedding similarity on the target device.</p>
                     </div>
                 </div>
             </section>
 
             <!-- TAB 7: ARCMULTIMODAL STUDIO -->
             <section id="tab-studio" class="tab-pane">
-                <div class="glass-card">
-                    <div class="card-header">
+                <div class="glass-card studio-saas-shell">
+                    <div class="card-header studio-saas-header">
                         <div>
-                            <div class="card-title-group" style="display: flex; align-items: center; gap: 8px;">
-                                <span class="badge badge-intel">Autonomous Multi-Agent DAG</span>
+                            <div class="card-title-group" style="display: flex; align-items: center; gap: 10px;">
+                                <span class="badge badge-intel">Avatar Video Studio</span>
                                 <h3>Intel® Arc™ Multi-Modal Studio</h3>
                             </div>
-                            <p class="subtitle">Heterogeneous Silicon Agentic Orchestration: Director (NPU) + Kokoro Audio (5W) + Visual Worker (Arc Xe-LPG) + Level Zero USM Bridge.</p>
+                            <p class="subtitle">3-Stage AI Video Production: Director LLM + Kokoro TTS + LTX-Video / SDXL Fallback + FFmpeg QSV Muxer.</p>
                         </div>
-                        <span class="status-indicator online">STUDIO READY</span>
-                    </div>
-
-                    <!-- Creative Brief & Generation Form -->
-                    <div class="studio-controls-container" style="margin-top: 16px;">
-                        <div class="form-group">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                                <label for="studio-prompt" style="font-weight: 600;">Creative Brief / Production Prompt:</label>
-                                <div class="preset-pills" style="display: flex; gap: 6px;">
-                                    <button type="button" class="btn-preset" data-preset="quantum">🔬 Quantum Stars</button>
-                                    <button type="button" class="btn-preset" data-preset="blackhole">🌌 Black Hole Horizon</button>
-                                    <button type="button" class="btn-preset" data-preset="silicon">⚡ Intel XMX Architecture</button>
-                                </div>
-                            </div>
-                            <textarea id="studio-prompt" class="form-input font-mono" rows="3" style="width: 100%; resize: vertical;" placeholder="Enter natural language production brief (e.g. Create a 15-second scientific documentary teaser explaining quantum entanglement in binary stars with dramatic voiceover and cosmic visual slides)...">Create a 15-second scientific documentary teaser explaining quantum entanglement in binary stars with dramatic voiceover and cosmic visual slides.</textarea>
-                        </div>
-
-                        <div class="studio-parameters-grid">
-                            <div class="form-group">
-                                <label for="studio-duration">Target Duration:</label>
-                                <select id="studio-duration" class="form-select">
-                                    <option value="5.0">5 Seconds (Short Teaser)</option>
-                                    <option value="10.0">10 Seconds (Standard Clip)</option>
-                                    <option value="15.0" selected>15 Seconds (Documentary Scene)</option>
-                                    <option value="30.0">30 Seconds (Extended Reel)</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label for="studio-resolution">Resolution & Aspect:</label>
-                                <select id="studio-resolution" class="form-select">
-                                    <option value="512x512" selected>512x512 (1:1 Square)</option>
-                                    <option value="768x512">768x512 (16:9 Landscape)</option>
-                                    <option value="512x768">512x768 (9:16 Mobile Reel)</option>
-                                    <option value="256x256">256x256 (Fast Preview)</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label for="studio-fps">Target Framerate:</label>
-                                <select id="studio-fps" class="form-select">
-                                    <option value="8">8 FPS (Fast Slide Motion)</option>
-                                    <option value="16" selected>16 FPS (Smooth Diffusion)</option>
-                                    <option value="24">24 FPS (Cinematic 35mm)</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label for="studio-modality">Visual Modality:</label>
-                                <select id="studio-modality" class="form-select">
-                                    <option value="IMAGE_SLIDE" selected>IMAGE_SLIDE (Dynamic Pan/Zoom Keyframes)</option>
-                                    <option value="ANIMATED_VIDEO">ANIMATED_VIDEO (3D Diffusion Motion)</option>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label for="studio-exec-mode">Compute Strategy:</label>
-                                <select id="studio-exec-mode" class="form-select">
-                                    <option value="HETEROGENEOUS_PARALLEL" selected>Parallel (NPU Audio + Arc GPU Visual)</option>
-                                    <option value="SEQUENTIAL_EXCLUSIVE">Sequential (Low VRAM 8GB Safe Purge)</option>
-                                </select>
-                            </div>
-                            <div class="form-group studio-actions" style="display: flex; gap: 8px; align-self: flex-end;">
-                                <button id="btn-produce-video" class="btn btn-primary" style="flex: 1;">
-                                    🚀 Produce Multi-Modal Video
+                        <div class="studio-header-right">
+                            <div class="studio-wizard-pills" role="tablist" aria-label="Studio Workflow Stages">
+                                <button type="button" id="wizard-pill-1" class="wizard-pill active" data-stage="1">
+                                    <span class="wizard-num">1</span> Brief &amp; Anchor
                                 </button>
-                                <button id="btn-studio-bench" class="btn btn-outline" title="Benchmark Multi-Model Co-Execution & Cloud ROI">
-                                    ⚡ Run Co-Benchmark
+                                <span class="wizard-sep">›</span>
+                                <button type="button" id="wizard-pill-2" class="wizard-pill" data-stage="2">
+                                    <span class="wizard-num">2</span> Storyboard <span id="studio-scene-count-pill" class="pill-count">0</span>
+                                </button>
+                                <span class="wizard-sep">›</span>
+                                <button type="button" id="wizard-pill-3" class="wizard-pill" data-stage="3">
+                                    <span class="wizard-num">3</span> Render &amp; Export
                                 </button>
                             </div>
+                            <span id="studio-status-pill" class="status-indicator online">STUDIO READY</span>
                         </div>
                     </div>
 
-                    <!-- Real-Time Progress & Stage Stepper -->
-                    <div id="studio-progress-card" class="studio-progress-card hidden" style="margin-top: 20px;">
-                        <div class="progress-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                            <span id="studio-progress-status" class="progress-status-text">Initializing Autonomous Agentic Pipeline...</span>
-                            <span id="studio-progress-pct" class="font-mono text-cyan" style="font-weight: 700;">0%</span>
-                        </div>
-                        <div class="studio-progress-bar-bg">
-                            <div id="studio-progress-fill" class="studio-progress-bar-fill" style="width: 0%;"></div>
-                        </div>
+                    <div id="studio-toast" class="studio-toast hidden" role="alert"></div>
 
-                        <!-- 5-Stage Stepper -->
-                        <div class="studio-stage-stepper" style="margin-top: 14px;">
-                            <div id="step-planning" class="stage-step">
-                                <div class="step-icon">1</div>
-                                <div class="step-info">
-                                    <span class="step-title">Director (NPU)</span>
-                                    <span class="step-sub">Scene Decomp</span>
+                    <!-- STAGE 1: CONTEXT & BRIEF INPUT -->
+                    <div id="studio-stage-1" class="studio-stage-panel">
+                        <div class="studio-brief-grid">
+                            <div class="studio-panel-card">
+                                <div class="panel-card-head">
+                                    <label for="studio-prompt" class="panel-label">1. Raw Context / Script Notes</label>
+                                    <div class="preset-pills">
+                                        <button type="button" class="btn-preset" data-preset="agi">🤯 AGI Reality</button>
+                                        <button type="button" class="btn-preset" data-preset="quantum">🔬 Quantum</button>
+                                        <button type="button" class="btn-preset" data-preset="blackhole">🌌 Black Hole</button>
+                                        <button type="button" class="btn-preset" data-preset="silicon">⚡ Intel Arc</button>
+                                    </div>
                                 </div>
-                            </div>
-                            <div id="step-audio" class="stage-step">
-                                <div class="step-icon">2</div>
-                                <div class="step-info">
-                                    <span class="step-title">Voiceover (5W)</span>
-                                    <span class="step-sub">Kokoro Speech</span>
+                                <textarea id="studio-prompt" class="form-input font-mono studio-textarea" rows="5" placeholder="Paste your topic, product notes, or raw script ideas (e.g. scientific documentary teaser or Intel Arc AI video explainer)...">Create a 20-second tech explainer explaining how Intel Arc GPUs and NPU work together for local AI video generation without cloud fees.</textarea>
+
+                                <div class="panel-card-head" style="margin-top: 16px;">
+                                    <label for="studio-avatar-anchor" class="panel-label">2. Avatar Appearance Anchor (A-Roll Lock)</label>
+                                    <div class="preset-pills">
+                                        <button type="button" class="btn-anchor-preset" data-anchor="A sharp Indian male tech creator wearing a dark beanie, thin-frame glasses, and a crisp white polo shirt, dark studio background with vertical glowing cyan LED light bars, soft key light, shallow depth of field, 4k">Tech Dev</button>
+                                        <button type="button" class="btn-anchor-preset" data-anchor="A sharp tech creator in a dark minimalist hoodie, modern studio with soft cyan and warm amber rim lighting, shallow depth of field, 4k">Creator</button>
+                                        <button type="button" class="btn-anchor-preset" data-anchor="A confident AI researcher in a tailored charcoal blazer, clean glass office background, soft key light, 4k broadcast">Executive</button>
+                                    </div>
                                 </div>
+                                <textarea id="studio-avatar-anchor" class="form-input studio-textarea" rows="2" placeholder="Describe consistent character, clothing, and studio lighting...">A sharp tech creator in a dark minimalist hoodie, modern studio with soft cyan and warm amber rim lighting, shallow depth of field, 4k</textarea>
                             </div>
-                            <div id="step-visual" class="stage-step">
-                                <div class="step-icon">3</div>
-                                <div class="step-info">
-                                    <span class="step-title">Visuals (GPU)</span>
-                                    <span class="step-sub">Arc Xe-LPG</span>
+
+                            <div class="studio-panel-card">
+                                <div class="panel-card-head">
+                                    <span class="panel-label">3. Production &amp; Silicon Settings</span>
+                                    <span class="badge badge-subtle">Audio-First Sync</span>
                                 </div>
-                            </div>
-                            <div id="step-usm" class="stage-step">
-                                <div class="step-icon">4</div>
-                                <div class="step-info">
-                                    <span class="step-title">USM Bridge</span>
-                                    <span class="step-sub">Zero-Copy Memory</span>
+                                <div class="studio-settings-grid">
+                                    <div class="form-group">
+                                        <label for="studio-tone">Tone &amp; Language</label>
+                                        <select id="studio-tone" class="form-select">
+                                            <option value="Hinglish / Conversational, energetic, authoritative" selected>Hinglish (Conversational &amp; Energetic)</option>
+                                            <option value="English / Conversational, authoritative">English (Tech Creator)</option>
+                                            <option value="English / Cinematic documentary">English (Documentary)</option>
+                                            <option value="Hindi / Clear, engaging">Hindi (Clear &amp; Engaging)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio-aspect">Aspect Ratio</label>
+                                        <select id="studio-aspect" class="form-select">
+                                            <option value="16:9" selected>16:9 (YouTube Landscape)</option>
+                                            <option value="9:16">9:16 (Reels / Shorts)</option>
+                                            <option value="1:1">1:1 (Square Feed)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio-duration">Target Duration</label>
+                                        <select id="studio-duration" class="form-select">
+                                            <option value="10.0">10s (Quick Hook)</option>
+                                            <option value="15.0">15s (Short Explainer)</option>
+                                            <option value="20.0" selected>20s (Standard Reel)</option>
+                                            <option value="30.0">30s (Deep Dive)</option>
+                                            <option value="45.0">45s (Full Story)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio-resolution">Render Resolution</label>
+                                        <select id="studio-resolution" class="form-select">
+                                            <option value="768x512" selected>768x512 (16:9 Arc Fast)</option>
+                                            <option value="512x768">512x768 (9:16 Reels)</option>
+                                            <option value="512x512">512x512 (1:1 Square)</option>
+                                            <option value="256x256">256x256 (Ultra-Fast Draft)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio-fps">Framerate</label>
+                                        <select id="studio-fps" class="form-select">
+                                            <option value="8">8 FPS (Fast Slide)</option>
+                                            <option value="16" selected>16 FPS (Smooth AI)</option>
+                                            <option value="24">24 FPS (Cinematic)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio-modality">Visual Engine</label>
+                                        <select id="studio-modality" class="form-select">
+                                            <option value="IMAGE_SLIDE" selected>SDXL / Slide + Ken Burns</option>
+                                            <option value="ANIMATED_VIDEO">LTX-Video (Auto-Fallback)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio-exec-mode">VRAM Strategy</label>
+                                        <select id="studio-exec-mode" class="form-select">
+                                            <option value="SEQUENTIAL_EXCLUSIVE" selected>Sequential (8GB Arc Safe)</option>
+                                            <option value="HETEROGENEOUS_PARALLEL">Parallel (NPU + Arc GPU)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="studio-seed">Fixed Seed &amp; Subtitles</label>
+                                        <div style="display: flex; gap: 8px; align-items: center;">
+                                            <input id="studio-seed" type="number" class="form-input" value="42" min="1" max="999999" style="width: 90px;" />
+                                            <label class="checkbox-inline" style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem;">
+                                                <input id="studio-subtitles" type="checkbox" checked /> Karaoke
+                                            </label>
+                                        </div>
+                                    </div>
                                 </div>
-                            </div>
-                            <div id="step-muxing" class="stage-step">
-                                <div class="step-icon">5</div>
-                                <div class="step-info">
-                                    <span class="step-title">Compositor</span>
-                                    <span class="step-sub">Hardware Pacing</span>
+
+                                <div class="studio-stage-actions">
+                                    <button id="btn-generate-storyboard" type="button" class="btn btn-primary btn-lg" style="flex: 1;">
+                                        ✨ Generate Script &amp; Storyboard
+                                    </button>
+                                    <button id="btn-studio-bench" type="button" class="btn btn-outline" title="Benchmark Multi-Model Co-Execution & Cloud ROI">
+                                        ⚡ Co-Benchmark
+                                    </button>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Output Theater Grid (Video Player + Telemetry & ROI) -->
-                    <div id="studio-theater-grid" class="studio-theater-grid" style="margin-top: 24px;">
-                        <!-- Left: HTML5 Video Player -->
-                        <div class="studio-video-container">
-                            <div class="section-title-group" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                                <h4>Broadcast Video Output</h4>
-                                <span id="studio-video-badge" class="badge badge-subtle">Ready</span>
+                    <!-- STAGE 2: INTERACTIVE SCENE STORYBOARD -->
+                    <div id="studio-stage-2" class="studio-stage-panel hidden">
+                        <div class="storyboard-toolbar">
+                            <div class="storyboard-summary">
+                                <span id="storyboard-meta-badge" class="badge badge-intel">0 Scenes • 0.0s</span>
+                                <span class="text-muted" style="font-size: 0.85rem;">Edit voiceover, prompts, shot types, or regenerate individual scenes before GPU rendering.</span>
                             </div>
-                            <div class="video-viewport-wrapper">
-                                <video id="studio-video-player" class="studio-video-player hidden" controls playsinline></video>
-                                <div id="studio-video-placeholder" class="video-placeholder">
-                                    <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" style="color: var(--text-muted); margin-bottom: 12px;">
-                                        <polygon points="23 7 16 12 23 17 23 7"/>
-                                        <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
-                                    </svg>
-                                    <p class="text-muted text-center">Video render output will appear here with live playback and seek controls.</p>
-                                </div>
+                            <div class="storyboard-actions">
+                                <button id="btn-back-to-brief" type="button" class="btn btn-outline btn-sm">← Edit Brief</button>
+                                <button id="btn-add-scene" type="button" class="btn btn-outline btn-sm">+ Add Scene</button>
+                                <button id="btn-produce-video" type="button" class="btn btn-primary">
+                                    🚀 Render Final Video
+                                </button>
                             </div>
-                            <div class="video-action-bar" style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px;">
-                                <div id="studio-video-meta" class="font-mono text-muted" style="font-size: 0.8rem;">Container: MP4 (H.264 / AAC)</div>
-                                <a id="studio-download-btn" class="btn btn-outline btn-sm hidden" download="arc_studio_production.mp4">
-                                    📥 Download MP4
-                                </a>
+                        </div>
+                        <div id="studio-scenes-container" class="studio-scenes-container">
+                            <div id="studio-scenes-grid" class="scenes-grid storyboard-cards-grid"></div>
+                        </div>
+                    </div>
+
+                    <!-- STAGE 3: REAL-TIME RENDER PROGRESS & PLAYER -->
+                    <div id="studio-stage-3" class="studio-stage-panel hidden">
+                        <div class="storyboard-toolbar" style="margin-bottom: 14px;">
+                            <div class="storyboard-summary">
+                                <span class="badge badge-emerald">Render Pipeline</span>
+                                <span id="studio-render-elapsed" class="font-mono text-muted" style="font-size: 0.85rem;">0.0s elapsed</span>
+                            </div>
+                            <div class="storyboard-actions">
+                                <button id="btn-back-to-storyboard" type="button" class="btn btn-outline btn-sm">← Back to Storyboard</button>
                             </div>
                         </div>
 
-                        <!-- Right: Multi-Agent Telemetry -->
-                        <div class="studio-telemetry-container">
-                            <div class="section-title-group" style="margin-bottom: 8px;">
-                                <h4>Multi-Agent Pipeline Telemetry</h4>
+                        <div id="studio-progress-card" class="studio-progress-card">
+                            <div class="progress-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <span id="studio-progress-status" class="progress-status-text">Initializing Autonomous Agentic Pipeline...</span>
+                                <span id="studio-progress-pct" class="font-mono text-cyan" style="font-weight: 700;">0%</span>
+                            </div>
+                            <div class="studio-progress-bar-bg">
+                                <div id="studio-progress-fill" class="studio-progress-bar-fill" style="width: 0%;"></div>
                             </div>
 
-                            <div id="studio-roi-container" class="hidden"></div>
+                            <div class="studio-stage-stepper" style="margin-top: 14px;">
+                                <div id="step-planning" class="stage-step">
+                                    <div class="step-icon">1</div>
+                                    <div class="step-info">
+                                        <span class="step-title">Director Plan</span>
+                                        <span class="step-sub">Hook &amp; Script</span>
+                                    </div>
+                                </div>
+                                <div id="step-audio" class="stage-step">
+                                    <div class="step-icon">2</div>
+                                    <div class="step-info">
+                                        <span class="step-title">[1/4] Voiceover</span>
+                                        <span class="step-sub">Kokoro TTS</span>
+                                    </div>
+                                </div>
+                                <div id="step-visual" class="stage-step">
+                                    <div class="step-icon">3</div>
+                                    <div class="step-info">
+                                        <span class="step-title">[2/4] Visuals</span>
+                                        <span class="step-sub">LTX / SDXL</span>
+                                    </div>
+                                </div>
+                                <div id="step-usm" class="stage-step">
+                                    <div class="step-icon">4</div>
+                                    <div class="step-info">
+                                        <span class="step-title">[3/4] Subtitles</span>
+                                        <span class="step-sub">Karaoke Sync</span>
+                                    </div>
+                                </div>
+                                <div id="step-muxing" class="stage-step">
+                                    <div class="step-icon">5</div>
+                                    <div class="step-info">
+                                        <span class="step-title">[4/4] Mux MP4</span>
+                                        <span class="step-sub">-14 LUFS &amp; QSV</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
 
-                            <div class="telemetry-table-wrapper">
-                                <table id="studio-telemetry-table" class="telemetry-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Stage</th>
-                                            <th>Silicon</th>
-                                            <th>Latency</th>
-                                            <th>VRAM</th>
-                                            <th>Throughput</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="studio-telemetry-body">
-                                        <tr>
-                                            <td colspan="5" class="text-muted text-center" style="padding: 16px;">Production telemetry will display after pipeline run.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div><!-- Scene Breakdown Drawer -->
-                    <div id="studio-scenes-container" class="studio-scenes-container hidden" style="margin-top: 24px;">
-                        <h4 style="margin-bottom: 12px;">Director Scene Breakdown</h4>
-                        <div id="studio-scenes-grid" class="scenes-grid"></div>
+                        <div id="studio-theater-grid" class="studio-theater-grid" style="margin-top: 20px;">
+                            <div class="studio-video-container">
+                                <div class="section-title-group" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                    <h4>Broadcast Video Output</h4>
+                                    <span id="studio-video-badge" class="badge badge-subtle">Ready</span>
+                                </div>
+                                <div class="video-viewport-wrapper">
+                                    <video id="studio-video-player" class="studio-video-player hidden" controls playsinline></video>
+                                    <div id="studio-video-placeholder" class="video-placeholder">
+                                        <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" style="color: var(--text-muted); margin-bottom: 12px;">
+                                            <polygon points="23 7 16 12 23 17 23 7"/>
+                                            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+                                        </svg>
+                                        <p class="text-muted text-center">No video yet - set a motion prompt and press Render Video.</p>
+                                    </div>
+                                </div>
+                                <div class="video-action-bar" style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px;">
+                                    <div id="studio-video-meta" class="font-mono text-muted" style="font-size: 0.8rem;">Container: MP4 (H.264 / AAC)</div>
+                                    <a id="studio-download-btn" class="btn btn-primary btn-sm hidden" download="arc_studio_production.mp4">
+                                        📥 Download MP4
+                                    </a>
+                                </div>
+                            </div>
+
+                            <div class="studio-telemetry-container">
+                                <details class="studio-telemetry-details" open>
+                                    <summary class="studio-telemetry-summary">
+                                        <span>Pipeline Telemetry &amp; Silicon Breakdown</span>
+                                        <span class="badge badge-subtle">Inspector</span>
+                                    </summary>
+                                    <div id="studio-roi-container" class="hidden"></div>
+                                    <div class="telemetry-table-wrapper" style="margin-top: 10px;">
+                                        <table id="studio-telemetry-table" class="telemetry-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Stage</th>
+                                                    <th>Silicon</th>
+                                                    <th>Latency</th>
+                                                    <th>VRAM</th>
+                                                    <th>Throughput</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="studio-telemetry-body">
+                                                <tr>
+                                                    <td colspan="5" class="text-muted text-center" style="padding: 16px;">No telemetry yet - a pipeline run fills this table.</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </details>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </section>
         </main>
     </div>
 
+    <div class="palette-root" id="command-palette" hidden>
+        <div class="palette-dialog" role="dialog" aria-modal="true" aria-labelledby="palette-input">
+            <div class="palette-input-row">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+                <input id="palette-input" class="palette-input" type="text" placeholder="Search screens and actions..." autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+                <kbd class="kbd">Esc</kbd>
+            </div>
+            <ul class="palette-list" id="palette-list" role="listbox" aria-label="Commands"></ul>
+            <div class="palette-footer">
+                <span><kbd class="kbd">Up</kbd><kbd class="kbd">Down</kbd> navigate</span>
+                <span><kbd class="kbd">Enter</kbd> open</span>
+                <span><kbd class="kbd">Ctrl K</kbd> toggle</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="false"></div>
+
     <script src="/static/js/app.js?v=20261029-2"></script>
+    <script src="/static/js/shell.js?v=20261212-shell"></script>
 </body>
 </html>

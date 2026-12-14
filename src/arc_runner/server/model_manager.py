@@ -10,11 +10,10 @@ from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 import threading
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Union
 
 from arc_runner.core.exceptions import (
     ArcRunnerError,
-    ModelLoadError,
     ModelNotFoundError,
 )
 from arc_runner.core.logging import get_logger
@@ -103,6 +102,22 @@ class ModelManager:
             Deterministic colon-separated cache key string.
         """
         return f"{model_id}:{device}:{draft_model_id or 'none'}:{draft_device}:{gamma}"
+
+    def loaded_models(self) -> List[Dict[str, str]]:
+        """Return the engines currently resident in memory.
+
+        The inventory is read under the metadata lock and reports only what is
+        actually cached: no configured path, no placeholder and no estimate.
+
+        Returns:
+            List[Dict[str, str]]: One ``{"key", "kind"}`` entry per resident engine,
+            where kind is ``chat``, ``embedding`` or ``vision``.
+        """
+        with self._meta_lock:
+            chat = [{"key": key, "kind": "chat"} for key in self._cache]
+            embedding = [{"key": key, "kind": "embedding"} for key in self._embedding_cache]
+            vision = [{"key": key, "kind": "vision"} for key in self._vision_cache]
+        return chat + embedding + vision
 
     @property
     def model_dirs(self) -> List[Path]:

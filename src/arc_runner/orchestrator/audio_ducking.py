@@ -122,10 +122,47 @@ class AmbientAudioDuckingEngine:
 
         return raw_pad.astype(np.float32)
 
+    def normalize_lufs(
+        self,
+        audio_pcm: np.ndarray,
+        target_lufs: float = -14.0,
+    ) -> np.ndarray:
+        """Normalize mono PCM audio loudness to target LUFS with soft peak limiting.
+
+        Uses integrated RMS power relative to full-scale sine reference (-3.01 dB offset
+        for ITU-R BS.1770 approximation) and applies a 0.98 peak ceiling to prevent clipping.
+
+        Args:
+            audio_pcm: 1D float32 PCM waveform.
+            target_lufs: Desired integrated loudness in LUFS (default -14.0).
+
+        Returns:
+            Loudness-normalized 1D float32 PCM waveform clipped to [-0.98, 0.98].
+        """
+        if len(audio_pcm) == 0:
+            return audio_pcm.astype(np.float32)
+
+        samples = audio_pcm.astype(np.float32)
+        rms = float(np.sqrt(np.mean(np.square(samples)) + 1e-12))
+        if rms < 1e-6:
+            return samples
+
+        current_lufs = 20.0 * math.log10(rms) - 0.691
+        gain_db = max(-24.0, min(24.0, target_lufs - current_lufs))
+        linear_gain = 10.0 ** (gain_db / 20.0)
+        normalized = samples * linear_gain
+
+        peak = float(np.max(np.abs(normalized)))
+        if peak > 0.98:
+            normalized = normalized * (0.98 / peak)
+
+        return normalized.astype(np.float32)
+
     def apply_ducking(
         self,
         voice_pcm: np.ndarray,
         ambient_pcm: np.ndarray,
+        duck_db: float | None = None,
     ) -> np.ndarray:
         """Dynamically attenuate ambient background music during active voiceover dialogue.
 
@@ -135,6 +172,7 @@ class AmbientAudioDuckingEngine:
         Args:
             voice_pcm: 1D float32 spoken dialogue waveform.
             ambient_pcm: 1D float32 ambient music waveform.
+            duck_db: Optional explicit ducking attenuation in dB (e.g., -22.0).
 
         Returns:
             1D float32 master mixed PCM array clipped to [-1.0, 1.0].
@@ -164,7 +202,7 @@ class AmbientAudioDuckingEngine:
         else:
             a_aligned = ambient_pcm[:target_len].astype(np.float32)
 
-        gain_envelope = self.compute_smoothed_gain_envelope(v_aligned)
+        gain_envelope = self.compute_smoothed_gain_envelope(v_aligned, duck_db=duck_db)
         ducked_ambient = a_aligned * gain_envelope
         mixed = v_aligned + ducked_ambient
 
@@ -174,12 +212,14 @@ class AmbientAudioDuckingEngine:
         self,
         voice_pcm: np.ndarray,
         window_size_samples: int = 480,
+        duck_db: float | None = None,
     ) -> np.ndarray:
         """Compute time-varying smoothed gain envelope using short-time RMS and asymmetric smoothing.
 
         Args:
             voice_pcm: 1D float32 voice waveform.
             window_size_samples: Sliding window width in samples (default 480 = 20ms at 24kHz).
+            duck_db: Optional explicit ducking attenuation in dB (e.g., -22.0).
 
         Returns:
             1D float32 gain envelope array matching length of voice_pcm.
@@ -192,8 +232,14 @@ class AmbientAudioDuckingEngine:
         kernel = np.ones(window_size_samples, dtype=np.float32) / float(window_size_samples)
         rms = np.sqrt(np.convolve(sq, kernel, mode="same") + 1e-9)
 
+        effective_duck_gain = (
+            min(self._ambient_gain, 10.0 ** (duck_db / 20.0))
+            if duck_db is not None
+            else self._duck_gain
+        )
+
         vad = (rms > self._vad_threshold).astype(np.float32)
-        target_gain = np.where(vad > 0.5, self._duck_gain, self._ambient_gain).astype(np.float32)
+        target_gain = np.where(vad > 0.5, effective_duck_gain, self._ambient_gain).astype(np.float32)
 
         dt = 1.0 / float(self._sample_rate)
         alpha_attack = 1.0 - math.exp(-dt / max(1e-4, self._attack_tau))

@@ -78,6 +78,7 @@ class EducationalSlideCompositor:
         num_frames: int,
         fps: int = 16,
         base_background: np.ndarray | None = None,
+        enable_subtitles: bool = True,
     ) -> list[np.ndarray]:
         """Render complete sequence of broadcast-grade presentation frames for a scene.
 
@@ -88,6 +89,7 @@ class EducationalSlideCompositor:
             num_frames: Total number of frames to synthesize.
             fps: Playback framerate in frames per second.
             base_background: Optional pre-rendered AI diffusion base image of shape (H, W, 3).
+            enable_subtitles: Whether to burn karaoke dialogue subtitles onto frames.
 
         Returns:
             List of RGB uint8 numpy arrays of shape (height, width, 3).
@@ -103,7 +105,8 @@ class EducationalSlideCompositor:
             raise SlideCompositorError(f"Requested dimensions ({width}x{height}) exceed maximum allowed bound of 8192.")
 
         domain_key = self._detect_domain_key(scene)
-        formula = self._resolve_formula(scene, domain_key)
+        show_physics_hud = domain_key in ("quantum", "astrophysics", "hardware") and getattr(scene.shot_type, "value", "") != "A-Roll Avatar"
+        formula = self._resolve_formula(scene, domain_key) if show_physics_hud else ""
         particles = self._generate_particle_field(width, height, count=min(60, max(15, width // 16)))
 
         frames: list[np.ndarray] = []
@@ -114,18 +117,32 @@ class EducationalSlideCompositor:
             if base_background is not None:
                 canvas = self._prepare_decorated_base(base_background, width, height)
                 self._draw_particles(canvas, particles, alpha, width, height)
-                self._draw_physics_simulation(canvas, domain_key, alpha, width, height, scene=scene)
+                if show_physics_hud:
+                    self._draw_physics_simulation(canvas, domain_key, alpha, width, height, scene=scene)
             else:
                 canvas = self._render_cosmic_gradient(width, height)
                 self._draw_particles(canvas, particles, alpha, width, height)
-                self._draw_physics_simulation(canvas, domain_key, alpha, width, height, scene=scene)
+                if show_physics_hud:
+                    self._draw_physics_simulation(canvas, domain_key, alpha, width, height, scene=scene)
+                else:
+                    self._draw_studio_backdrop_bars(canvas, alpha, width, height, scene=scene)
 
             canvas_pil = Image.fromarray(canvas)
             draw = ImageDraw.Draw(canvas_pil, "RGBA")
 
-            self._draw_header_hud(draw, scene, domain_key, width, height)
-            self._draw_formula_card(draw, formula, width, height)
-            self._draw_subtitles_card(draw, scene.narration_text, width, height, frame_idx=i, num_frames=num_frames)
+            self._draw_header_hud(draw, scene, domain_key if show_physics_hud else "studio", width, height)
+            if formula:
+                self._draw_formula_card(draw, formula, width, height)
+            if enable_subtitles:
+                self._draw_subtitles_card(
+                    draw,
+                    scene.narration_text,
+                    width,
+                    height,
+                    frame_idx=i,
+                    num_frames=num_frames,
+                    keywords=scene.subtitle_keywords,
+                )
 
             frame_np = np.array(canvas_pil.convert("RGB"), dtype=np.uint8)
 
@@ -135,6 +152,102 @@ class EducationalSlideCompositor:
             frames.append(frame_np)
 
         return frames
+
+    def burn_subtitles_on_frames(
+        self,
+        frames: list[np.ndarray],
+        scene: ScenePlan,
+    ) -> list[np.ndarray]:
+        """Burn karaoke-style subtitles onto an existing sequence of RGB video frames.
+
+        Args:
+            frames: Existing list of uint8 RGB numpy arrays.
+            scene: ScenePlan containing narration_text and subtitle_keywords.
+
+        Returns:
+            List of RGB uint8 frames with burned-in karaoke subtitles.
+        """
+        if not frames or not scene.narration_text.strip():
+            return frames
+
+        total = len(frames)
+        out_frames: list[np.ndarray] = []
+        for idx, frame in enumerate(frames):
+            h, w = frame.shape[:2]
+            pil_img = Image.fromarray(frame.astype(np.uint8)).convert("RGBA")
+            draw = ImageDraw.Draw(pil_img, "RGBA")
+            self._draw_subtitles_card(
+                draw,
+                scene.narration_text,
+                w,
+                h,
+                frame_idx=idx,
+                num_frames=total,
+                keywords=scene.subtitle_keywords,
+            )
+            out_frames.append(np.array(pil_img.convert("RGB"), dtype=np.uint8))
+        return out_frames
+
+    def _draw_studio_backdrop_bars(
+        self,
+        canvas: np.ndarray,
+        alpha: float,
+        width: int,
+        height: int,
+        scene: ScenePlan | None = None,
+    ) -> None:
+        """Render clean modern studio cyan LED accent bars and subtle avatar silhouette/callout.
+
+        Args:
+            canvas: Active RGB uint8 frame array.
+            alpha: Normalized frame progress [0.0, 1.0].
+            width: Raster width in pixels.
+            height: Raster height in pixels.
+            scene: Optional ScenePlan specifying shot_type.
+        """
+        pulse = 0.75 + 0.25 * math.sin(alpha * 2.0 * math.pi)
+        glow_color = (0, int(195 * pulse), int(245 * pulse))
+        left_x = max(16, int(width * 0.12))
+        right_x = min(width - 16, int(width * 0.88))
+        top_y = int(height * 0.16)
+        bot_y = int(height * 0.82)
+        cv2.line(canvas, (left_x, top_y), (left_x, bot_y), glow_color, max(2, width // 180), cv2.LINE_AA)
+        cv2.line(canvas, (right_x, top_y), (right_x, bot_y), glow_color, max(2, width // 180), cv2.LINE_AA)
+
+        shot_val = getattr(getattr(scene, "shot_type", None), "value", "A-Roll Avatar")
+        cx, cy = width // 2, int(height * 0.48)
+        if shot_val == "A-Roll Avatar":
+            head_r = max(24, min(width, height) // 9)
+            cv2.circle(canvas, (cx, cy - head_r), head_r, (28, 44, 72), -1, cv2.LINE_AA)
+            cv2.circle(canvas, (cx, cy - head_r), head_r, (0, 199, 253), 2, cv2.LINE_AA)
+            cv2.ellipse(
+                canvas,
+                (cx, cy + int(head_r * 1.45)),
+                (int(head_r * 1.85), int(head_r * 1.25)),
+                0,
+                180,
+                360,
+                (24, 38, 64),
+                -1,
+                cv2.LINE_AA,
+            )
+            cv2.ellipse(
+                canvas,
+                (cx, cy + int(head_r * 1.45)),
+                (int(head_r * 1.85), int(head_r * 1.25)),
+                0,
+                180,
+                360,
+                (0, 199, 253),
+                2,
+                cv2.LINE_AA,
+            )
+        else:
+            box_w = int(width * 0.54)
+            box_h = int(height * 0.22)
+            x1, y1 = cx - box_w // 2, cy - box_h // 2
+            cv2.rectangle(canvas, (x1, y1), (x1 + box_w, y1 + box_h), (14, 24, 46), -1)
+            cv2.rectangle(canvas, (x1, y1), (x1 + box_w, y1 + box_h), (0, 199, 253), 2)
 
     def _detect_domain_key(self, scene: ScenePlan) -> str:
         """Identify scientific domain key from scene title and prompt text.
@@ -624,11 +737,18 @@ class EducationalSlideCompositor:
         label_font = self._get_font(size=max(8, int(height * 0.018)), bold=False)
 
         f_bbox = font.getbbox(formula)
-        card_w = max(int(width * 0.40), f_bbox[2] - f_bbox[0] + 28)
-        card_h = max(int(height * 0.08), f_bbox[3] - f_bbox[1] + 24)
+        margin_x = max(12, int(width * 0.04))
+        is_portrait = height > width
+        max_card_w = width - (2 * margin_x) if is_portrait else int(width * 0.48)
+        card_w = min(max_card_w, max(int(width * 0.40), f_bbox[2] - f_bbox[0] + 28))
+        card_h = max(int(height * 0.075), f_bbox[3] - f_bbox[1] + 24)
 
-        card_x = width - card_w - max(12, int(width * 0.04))
-        card_y = max(10, int(height * 0.03))
+        if is_portrait:
+            card_x = margin_x
+            card_y = int(height * 0.17)
+        else:
+            card_x = width - card_w - margin_x
+            card_y = max(10, int(height * 0.03))
 
         draw.rounded_rectangle(
             [card_x, card_y, card_x + card_w, card_y + card_h],
@@ -649,6 +769,7 @@ class EducationalSlideCompositor:
         height: int,
         frame_idx: int = 0,
         num_frames: int = 1,
+        keywords: list[str] | None = None,
     ) -> None:
         """Render dynamic word-level synchronized dialogue subtitles with progressive karaoke glow (Proof M10).
 
@@ -659,6 +780,7 @@ class EducationalSlideCompositor:
             height: Raster canvas height.
             frame_idx: Current temporal frame index within the scene.
             num_frames: Total number of frames across the scene.
+            keywords: Optional list of emphasis keywords highlighted in warm amber.
         """
         if not narration_text or not narration_text.strip():
             return
@@ -724,6 +846,8 @@ class EducationalSlideCompositor:
         space_bbox = font.getbbox(" ")
         space_w = max(4, space_bbox[2] - space_bbox[0])
 
+        keyword_set = {k.strip().lower() for k in (keywords or []) if k.strip()}
+
         for line_idx, line_words in enumerate(lines):
             full_line_str = " ".join(line_words)
             full_line_bbox = font.getbbox(full_line_str)
@@ -735,7 +859,7 @@ class EducationalSlideCompositor:
             for word in line_words:
                 w_bbox = font.getbbox(word)
                 w_width = w_bbox[2] - w_bbox[0]
-                w_height = max(12, w_bbox[3] - w_bbox[1])
+                clean_w = word.strip(".,!?:;\"'").lower()
 
                 if global_word_counter == active_word_idx:
                     pill_pad_x = 4
@@ -743,9 +867,9 @@ class EducationalSlideCompositor:
                     draw.rounded_rectangle(
                         [
                             curr_x - pill_pad_x,
-                            y_pos - pill_pad_y,
+                            y_pos + w_bbox[1] - pill_pad_y,
                             curr_x + w_width + pill_pad_x,
-                            y_pos + w_height + pill_pad_y,
+                            y_pos + w_bbox[3] + pill_pad_y,
                         ],
                         radius=4,
                         fill=(0, 110, 190, 140),
@@ -753,6 +877,8 @@ class EducationalSlideCompositor:
                         width=1,
                     )
                     word_color = (0, 240, 255, 255)
+                elif clean_w in keyword_set:
+                    word_color = (255, 200, 90, 255)
                 elif global_word_counter < active_word_idx:
                     word_color = (245, 250, 255, 255)
                 else:
@@ -782,7 +908,11 @@ class EducationalSlideCompositor:
             matrix = cv2.getRotationMatrix2D(center, 0.0, scale)
             return cv2.warpAffine(frame, matrix, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
         elif "pan" in motion_lower or "drift" in motion_lower:
-            shift_x = int(14.0 * alpha)
-            return np.roll(frame, shift_x, axis=1)
+            scale = 1.04
+            direction = -1.0 if "left" in motion_lower else 1.0
+            shift_x = direction * 12.0 * (alpha - 0.5)
+            matrix = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), 0.0, scale)
+            matrix[0, 2] += shift_x
+            return cv2.warpAffine(frame, matrix, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
         else:
             return frame

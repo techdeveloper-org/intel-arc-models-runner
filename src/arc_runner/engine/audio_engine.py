@@ -602,25 +602,33 @@ class AudioEngine:
     @staticmethod
     def save_audio_wav(
         samples: Sequence[float],
-        output_path: str | Path,
+        output_path: str | Path | Any,
         sample_rate: int = TTS_OUTPUT_SAMPLE_RATE,
-    ) -> Path:
-        """Persist normalized float32 PCM audio samples to a 16-bit mono WAV file.
+    ) -> Path | Any:
+        """Persist normalized float32 PCM audio samples to a 16-bit mono WAV file or stream.
 
         Args:
             samples: Normalized floating point PCM samples [-1.0, 1.0].
-            output_path: Destination filesystem path for output WAV.
+            output_path: Destination filesystem path or writable binary stream (e.g. BytesIO).
             sample_rate: Sampling frequency in Hertz (default 24000).
 
         Returns:
-            Resolved Path of the written audio file.
+            Resolved Path of the written audio file, or the writable stream.
         """
-        dest = Path(output_path).resolve()
-        dest.parent.mkdir(parents=True, exist_ok=True)
         arr = np.asarray(samples, dtype=np.float32)
         clamped = np.clip(arr, -1.0, 1.0)
         pcm16 = (clamped * 32767.0).astype(np.int16)
 
+        if hasattr(output_path, "write"):
+            with wave.open(output_path, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sample_rate)
+                wf.writeframes(pcm16.tobytes())
+            return output_path
+
+        dest = Path(output_path).resolve()
+        dest.parent.mkdir(parents=True, exist_ok=True)
         with wave.open(str(dest), "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)

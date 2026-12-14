@@ -2,10 +2,10 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.27.0
+version: 1.28.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-03
+updated: 2026-12-14
 authors: [main session]
 reviewers: [user]
 ---
@@ -125,6 +125,27 @@ Verification: `pytest -m "not hardware" -q` over 2771 selected tests exits 0 wit
 platform skips; `check_docs_sync.py`, `check_delivery_docs.py` and `validate_bench_json.py` are clean.
 Not verified: nothing on the NPU, and no Studio UI work (the untracked `tests/test_ui_no_fake_data.py`
 from the in-progress Studio shell refactor has two failing assertions and was left untouched).
+
+## Session 2026-12-14 (CLI) — issue #95: studio shell refactor landed
+
+The studio UI work in the working tree is committed, not rewritten: 18 tracked files plus
+`static/js/shell.js`, `static/css/{chrome,shell,components}.css`, `devices/telemetry.py`,
+`scripts/ui_math.py`, seven `docs/uiux/*.md` specs and four new test modules.
+
+- `devices/telemetry.py` returns a reading or `None` with a reason; the cockpit has no
+  defaulted number. `scripts/ui_math.py` derives the type scale, line height, WCAG/APCA
+  contrast and Fitts/Hick budgets the chrome uses.
+- Landing hygiene: `server/app.py` imported `routes_ui.router` twice (F811, harmless but
+  ambiguous) and five imports went unused during the refactor; both removed.
+- Verified in a real browser against `arc-runner serve`: the server chip renders
+  `:PORT OK` from `GET /health` and the model chip renders the live count from
+  `GET /api/tags` (7 installed models, same seven names), no console errors, no 4xx other
+  than `favicon.ico`, and no horizontal overflow at 1264 px or 390 px. The mobile sidebar is
+  an off-canvas drawer that opens from `#btn-nav-drawer`.
+- Gates: `pytest -m "not hardware"` green with the four new modules included,
+  `check_docs_sync.py` and `check_delivery_docs.py` clean.
+- Not done: nothing ran on the NPU, and no studio generation (image/video/audio) was
+  produced — only the read-only cockpit was exercised.
 
 ## Release 0.2.7 documentation (2026-11-07)
 
@@ -255,3 +276,4 @@ python scripts/validate_bench_json.py
 | 1.25.0 | 2026-12-02 | CLI session | Session 2026-12-02 section: four environment defects (DriverStore ze_loader shadowing, dropped loader handle, logs on stdout, OpenVINO wheel skew), perf-gate and stale-test fixes, `arc-runner doctor`, community files, honest README benchmark table, generated test matrix; suite 2719 passed / 4 skipped | record the fixes and the re-measured counts | pending |
 | 1.26.0 | 2026-12-02 | CLI session | Session 2026-12-02 part 2: repository restructure (scratch dissolved, package merges, generated output ignored) | keep git limited to useful files and give each directory one meaning | pending |
 | 1.27.0 | 2026-12-03 | CLI session | Session 2026-12-03: issue #94 (doctor runtime-vs-dist-info WARN, compact `tts --json` metadata, F841 sweep, `rng_seed` wired to `CppStdGenerator`), Kokoro GPU timing diagnostic | record the fixes, the measured doctor/TTS values and the GPU-versus-CPU Kokoro finding | pending |
+| 1.28.0 | 2026-12-14 | CLI session | Session 2026-12-14: issue #95 landed the studio shell refactor (shell/chrome CSS + JS split, derived type and contrast scale in `scripts/ui_math.py`, `devices/telemetry.py`, studio routes and orchestrator updates) and removed the duplicate `ui_router` import plus five unused imports | record the feature commit, its four new test modules and the browser verification | pending |

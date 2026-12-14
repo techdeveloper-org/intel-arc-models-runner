@@ -44,7 +44,7 @@ from arc_runner.server.routes_media import router as media_router
 from arc_runner.server.routes_ollama import router as ollama_router
 from arc_runner.server.routes_openai import router as openai_router
 from arc_runner.server.routes_studio import router as studio_router
-from arc_runner.server.routes_ui import router as ui_router
+from arc_runner.server.routes_ui import get_ui_dashboard, router as ui_router
 from arc_runner.server.worker import SerialWorker
 from arc_runner.server.security import (
     CORS_ORIGINS_ENV,
@@ -52,7 +52,6 @@ from arc_runner.server.security import (
     BrowserGuardMiddleware,
     HostValidationMiddleware,
 )
-from arc_runner.server.routes_ui import get_ui_dashboard, router as ui_router
 
 logger = get_logger("server.app")
 
@@ -308,6 +307,24 @@ def create_app(
             resp_data["thermal"] = t_data.get("thermal")
             resp_data["power"] = t_data.get("power")
         return resp_data
+
+    @app.get("/api/telemetry")
+    async def get_telemetry(request: Request) -> Dict[str, Any]:
+        """Return measured silicon telemetry plus the resident model inventory.
+
+        Every metric carries ``valid`` and, when false, a ``reason``; derived
+        percentages are present only when both operands were measured.
+
+        Returns:
+            Dictionary with metrics, derived values, NPU state and loaded models.
+        """
+        from arc_runner.devices import telemetry
+
+        loaded = request.app.state.model_manager.loaded_models()
+        payload = await asyncio.to_thread(telemetry.collect_silicon_telemetry)
+        payload["npu"] = telemetry.npu_status([item["key"] for item in loaded])
+        payload["models"] = loaded
+        return payload
 
     @app.get("/api/devices")
     async def get_devices() -> Dict[str, Any]:

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import gc
 import io
-import math
 from pathlib import Path
 import time
 from typing import Any, Optional, Union
@@ -164,6 +163,7 @@ class ImageEngine:
 
         t0 = time.perf_counter()
         try:
+            self._ensure_openvino_tokenizers(self._model_path)
             import openvino_genai as genai
 
             try:
@@ -203,6 +203,37 @@ class ImageEngine:
             ) from exc
 
         return time.perf_counter() - t0
+
+    @staticmethod
+    def _ensure_openvino_tokenizers(model_path: Path) -> None:
+        """Convert HuggingFace tokenizer subdirectories to OpenVINO IR matching text_encoder precision.
+
+        Args:
+            model_path: Root directory of the OpenVINO diffusion model.
+        """
+        for sub_name, enc_name in (("tokenizer", "text_encoder"), ("tokenizer_2", "text_encoder_2")):
+            tok_dir = model_path / sub_name
+            ov_xml = tok_dir / "openvino_tokenizer.xml"
+            if tok_dir.is_dir() and not ov_xml.exists() and (tok_dir / "tokenizer_config.json").exists():
+                try:
+                    import openvino as ov
+                    from openvino_tokenizers import convert_tokenizer
+                    from transformers import AutoTokenizer
+
+                    out_type = ov.Type.i64
+                    enc_xml = model_path / enc_name / "openvino_model.xml"
+                    if enc_xml.exists():
+                        core = ov.Core()
+                        enc_model = core.read_model(str(enc_xml))
+                        if enc_model.inputs and enc_model.inputs[0].get_element_type() == ov.Type.i32:
+                            out_type = ov.Type.i32
+
+                    hf_tok = AutoTokenizer.from_pretrained(str(tok_dir))
+                    ov_tok = convert_tokenizer(hf_tok, tokenizer_output_type=out_type)
+                    ov.save_model(ov_tok, str(ov_xml))
+                    logger.info("Converted HuggingFace %s (%s) to %s", tok_dir, out_type, ov_xml)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Auto-converting %s failed: %s", tok_dir, exc)
 
     def generate(self, request: ImageGenerationRequest) -> ImageGenerationResult:
         """Synthesize a raster image from a text instruction adhering to Proofs M73-M93.

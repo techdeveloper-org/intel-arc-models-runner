@@ -82,6 +82,28 @@ class StudioPipeline:
         if auto_load_npu:
             self._audio_worker.auto_load_npu_kokoro()
 
+    def plan_scenes(
+        self,
+        request: StudioProjectRequest,
+    ) -> list[ScenePlan]:
+        """Run Director LLM scene decomposition with avatar consistency lock.
+
+        Args:
+            request: Validated StudioProjectRequest specifying brief, anchor, tone, and duration.
+
+        Returns:
+            List of validated ScenePlan objects.
+        """
+        return self._director.decompose_prompt(
+            prompt=request.prompt,
+            target_duration_sec=request.target_duration_sec,
+            visual_modality=request.visual_modality,
+            avatar_anchor=request.avatar_anchor,
+            tone_language=request.tone_language,
+            aspect_ratio=request.aspect_ratio,
+            fixed_seed=request.fixed_seed,
+        )
+
     def execute(
         self,
         request: StudioProjectRequest,
@@ -110,15 +132,24 @@ class StudioPipeline:
 
         t_plan_start = time.perf_counter()
         try:
-            scenes = self._director.decompose_prompt(
-                prompt=request.prompt,
-                target_duration_sec=request.target_duration_sec,
-                visual_modality=request.visual_modality,
-            )
+            if request.scenes:
+                scenes = [
+                    self._director._apply_avatar_consistency_lock(
+                        scene,
+                        request.avatar_anchor,
+                        request.fixed_seed,
+                    )
+                    for scene in request.scenes
+                ]
+            else:
+                scenes = self.plan_scenes(request)
         except Exception as exc:
             if progress_callback:
                 progress_callback(PipelineStage.FAILED, 0.0, f"Planning failed: {exc}")
             raise PipelineExecutionError(f"Director planning stage failed: {exc}") from exc
+        finally:
+            self._director.release_engine()
+            gc.collect()
 
         t_plan_ms = (time.perf_counter() - t_plan_start) * 1000.0
         stage_telemetries.append(
@@ -133,9 +164,9 @@ class StudioPipeline:
 
         if progress_callback:
             progress_callback(
-                PipelineStage.VISUAL_GENERATION,
+                PipelineStage.AUDIO_SYNTHESIS,
                 20.0,
-                f"Planned {len(scenes)} scenes. Synthesizing audio and visual assets...",
+                f"Planned {len(scenes)} scenes. [1/4] Generating Kokoro voiceover...",
             )
 
         if request.strategy == DeviceSchedulingStrategy.HETEROGENEOUS_PARALLEL:
@@ -163,7 +194,7 @@ class StudioPipeline:
         )
 
         if progress_callback:
-            progress_callback(PipelineStage.TIMELINE_MUXING, 85.0, "Muxing synchronized video and audio timeline...")
+            progress_callback(PipelineStage.TIMELINE_MUXING, 85.0, "[4/4] Normalizing audio (-14 LUFS) & muxing final MP4...")
 
         ambient_pad = self._audio_worker.generate_ambient_soundtrack(request.target_duration_sec)
 
@@ -179,6 +210,8 @@ class StudioPipeline:
                 fps=request.fps,
                 ambient_audio_pcm=ambient_pad,
                 enable_cross_dissolve=True,
+                normalize_lufs=request.normalize_lufs,
+                ambient_duck_db=request.ambient_duck_db,
             )
         except Exception as exc:
             if progress_callback:
@@ -257,6 +290,13 @@ class StudioPipeline:
 
         gc.collect()
 
+        if progress_callback:
+            progress_callback(
+                PipelineStage.VISUAL_GENERATION,
+                45.0,
+                "[2/4] Rendering visuals with Audio-First frame sync...",
+            )
+
         t_vis_start = time.perf_counter()
         visual_artifacts = self._visual_worker.render_all_scenes(
             scenes=scenes,
@@ -264,9 +304,11 @@ class StudioPipeline:
             fps=request.fps,
             usm_bridge=self._usm_bridge,
             target_frames_per_scene=target_frames_per_scene,
+            enable_subtitles=request.enable_subtitles,
         )
         t_vis_ms = (time.perf_counter() - t_vis_start) * 1000.0
 
+        self._visual_worker.release_engines()
         gc.collect()
 
         merged_artifacts = self._merge_worker_artifacts(scenes, audio_artifacts, visual_artifacts)
@@ -317,6 +359,13 @@ class StudioPipeline:
         """
         logger.info("Dispatching fork-join parallel branches: Audio (NPU) || Visuals (GPU)")
 
+        if progress_callback:
+            progress_callback(
+                PipelineStage.VISUAL_GENERATION,
+                45.0,
+                "[2/4] Rendering audio & visuals in parallel...",
+            )
+
         t_start = time.perf_counter()
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
             audio_future = executor.submit(
@@ -330,6 +379,7 @@ class StudioPipeline:
                 resolution=request.resolution,
                 fps=request.fps,
                 usm_bridge=self._usm_bridge,
+                enable_subtitles=request.enable_subtitles,
             )
 
             audio_artifacts = audio_future.result()

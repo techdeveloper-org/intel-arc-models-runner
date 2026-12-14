@@ -8,6 +8,9 @@
 document.addEventListener('DOMContentLoaded', () => {
     initTabNavigation();
     initHardwareTelemetry();
+    initHeaderStatus();
+    initWizardStepSemantics();
+    initSiliconTelemetry();
     initChatPlayground();
     initAudioStudio();
     initVisionStudio();
@@ -136,10 +139,6 @@ function initHardwareTelemetry() {
     const activeDeviceInd = document.getElementById('active-device-indicator');
     const gpuArch = document.getElementById('gpu-arch');
     const npuGen = document.getElementById('npu-gen');
-    const gpuRadial = document.getElementById('gpu-vram-radial');
-    const gpuRadialText = document.getElementById('gpu-vram-radial-text');
-    const npuRadial = document.getElementById('npu-radial-gauge');
-    const npuRadialText = document.getElementById('npu-radial-text');
 
     async function poll() {
         try {
@@ -167,18 +166,6 @@ function initHardwareTelemetry() {
                 subtitle.textContent = `Level Zero Runtime | ${devices.length} Silicon Engine(s) Detected | USM: ${data.usm_shared_memory_ready ? 'Ready' : 'Off'}`;
             }
 
-            // Animate circular radial gauges using polar arc circumference formula (2 * pi * 54 = 339.29px)
-            const circumference = 339.29;
-            const gpuPct = 0.28; // Dynamic allocation fraction
-            if (gpuRadial && gpuRadialText) {
-                gpuRadial.style.strokeDashoffset = (circumference * (1 - gpuPct)).toFixed(2);
-                gpuRadialText.textContent = `${Math.round(gpuPct * 100)}%`;
-            }
-            const npuPct = data.npu_boost_ready ? 0.35 : 0.05;
-            if (npuRadial && npuRadialText) {
-                npuRadial.style.strokeDashoffset = (circumference * (1 - npuPct)).toFixed(2);
-                npuRadialText.textContent = `${Math.round(npuPct * 100)}%`;
-            }
         } catch (_) {
             if (deviceChip) deviceChip.textContent = 'Silicon: Disconnected';
         }
@@ -186,6 +173,247 @@ function initHardwareTelemetry() {
 
     poll();
     setInterval(poll, 3000);
+}
+
+/**
+ * Mirror the studio wizard's visual step state onto semantic attributes.
+ *
+ * The pills are toggled by class from the wizard logic; the stylesheet and
+ * assistive technology both need the semantic state, so the current step also
+ * carries aria-current="step" and a finished step carries data-complete.
+ */
+function initWizardStepSemantics() {
+    const pills = [...document.querySelectorAll('.wizard-pill')];
+    if (!pills.length) return;
+
+    const sync = () => pills.forEach((pill) => {
+        if (pill.classList.contains('active')) pill.setAttribute('aria-current', 'step');
+        else pill.removeAttribute('aria-current');
+        if (pill.classList.contains('completed')) pill.setAttribute('data-complete', 'true');
+        else pill.removeAttribute('data-complete');
+    });
+
+    sync();
+    const observer = new MutationObserver(sync);
+    pills.forEach((pill) => observer.observe(pill, { attributes: true, attributeFilter: ['class'] }));
+}
+
+/**
+ * Keep the top-bar Server and Model chips tied to real endpoints.
+ *
+ * The server chip reflects /health and the model chip reflects the inventory
+ * from /api/tags. Neither may show a state no request produced: before the
+ * first response they read "checking" and "unknown".
+ */
+function initHeaderStatus() {
+    const serverChip = document.getElementById('header-server-status');
+    const modelChip = document.getElementById('header-model-chip');
+
+    async function refresh() {
+        const port = window.location.port || '11434';
+        if (serverChip) {
+            try {
+                const resp = await fetch('/health');
+                if (resp.ok) {
+                    serverChip.textContent = `:${port} OK`;
+                    serverChip.dataset.state = 'ok';
+                    serverChip.title = 'health endpoint answered';
+                } else {
+                    serverChip.textContent = `:${port} degraded`;
+                    serverChip.dataset.state = 'warn';
+                    serverChip.title = `health endpoint returned HTTP ${resp.status}`;
+                }
+            } catch (err) {
+                serverChip.textContent = 'unreachable';
+                serverChip.dataset.state = 'error';
+                serverChip.title = err.message;
+            }
+        }
+        if (modelChip) {
+            try {
+                const resp = await fetch('/api/tags');
+                const data = await resp.json();
+                const models = Array.isArray(data.models) ? data.models : [];
+                if (models.length) {
+                    modelChip.textContent = `${models.length} available`;
+                    modelChip.dataset.state = 'ok';
+                    modelChip.title = models.map((model) => model.name || model.model).join(', ');
+                } else {
+                    modelChip.textContent = 'no model';
+                    modelChip.dataset.state = 'warn';
+                    modelChip.title = 'No model is installed in the local model directory';
+                }
+            } catch (err) {
+                modelChip.textContent = 'unknown';
+                modelChip.dataset.state = 'error';
+                modelChip.title = err.message;
+            }
+        }
+    }
+
+    refresh();
+    setInterval(refresh, 10000);
+}
+
+/**
+ * Format a measured metric for display, or fall back to an explicit absence.
+ *
+ * @param {{value: number|null, valid: boolean, unit: string, source: string, reason?: string}} metric Metric payload.
+ * @returns {{text: string, title: string}} Display text and the tooltip explaining it.
+ */
+function formatMetric(metric) {
+    if (!metric || !metric.valid || metric.value === null || metric.value === undefined) {
+        return { text: 'n/a', title: (metric && metric.reason) || 'no reading from the driver' };
+    }
+    const value = Number(metric.value);
+    let text;
+    if (metric.unit === 'MB') {
+        text = value >= 1024 ? `${(value / 1024).toFixed(1)} GB` : `${Math.round(value)} MB`;
+    } else if (metric.unit === 'W') {
+        text = `${value.toFixed(1)} W`;
+    } else if (metric.unit === 'C') {
+        text = `${value.toFixed(1)} C`;
+    } else if (metric.unit === 'MHz') {
+        text = `${Math.round(value)} MHz`;
+    } else {
+        text = String(value);
+    }
+    return { text: text, title: `measured from ${metric.source}` };
+}
+
+/**
+ * Poll /api/telemetry and paint only what the driver actually reported.
+ *
+ * Every field degrades to "n/a" with the driver's own reason in the tooltip.
+ * The radial gauges stay empty when the operand pair a percentage needs is
+ * incomplete, so the cockpit never shows a fabricated utilisation figure.
+ */
+function initSiliconTelemetry() {
+    const CIRCUMFERENCE = 339.29;
+    const gpuRing = document.getElementById('gpu-vram-radial');
+    const gpuRingText = document.getElementById('gpu-vram-radial-text');
+    const gpuBar = document.getElementById('gpu-vram-bar');
+    const gpuBarText = document.getElementById('gpu-vram-text');
+    const fields = {
+        total: document.getElementById('gpu-mem-total'),
+        free: document.getElementById('gpu-mem-free'),
+        freq: document.getElementById('gpu-freq'),
+        power: document.getElementById('gpu-power'),
+        temp: document.getElementById('gpu-temp')
+    };
+    const ringLabel = document.getElementById('gpu-ring-label');
+    const trace = document.getElementById('gpu-trace-line');
+    const history = [];
+    const HISTORY_LIMIT = 40;
+    const npuRing = document.getElementById('npu-radial-gauge');
+    const npuRingText = document.getElementById('npu-radial-text');
+    const npuState = document.getElementById('npu-state');
+    const npuEngines = document.getElementById('npu-engines');
+    const npuNote = document.getElementById('npu-note');
+
+    /**
+     * Redraw the measured-utilisation sparkline from collected samples.
+     *
+     * The trace only ever holds real samples: it is cleared when the metric
+     * stops being measurable, so a gap can never look like a flat reading.
+     *
+     * @param {number|null} pct Latest measured utilisation percentage.
+     */
+    function drawTrace(pct) {
+        if (!trace) return;
+        if (pct === null || pct === undefined) {
+            history.length = 0;
+            trace.setAttribute('points', '');
+            return;
+        }
+        history.push(Math.max(0, Math.min(100, pct)));
+        if (history.length > HISTORY_LIMIT) history.shift();
+        if (history.length < 2) {
+            trace.setAttribute('points', '');
+            return;
+        }
+        const width = 120;
+        const height = 28;
+        const step = width / (HISTORY_LIMIT - 1);
+        const offset = width - (history.length - 1) * step;
+        const points = history.map((value, index) => {
+            const x = (offset + index * step).toFixed(1);
+            const y = (height - (value / 100) * height).toFixed(1);
+            return `${x},${y}`;
+        });
+        trace.setAttribute('points', points.join(' '));
+    }
+
+    function paint(el, metric) {
+        if (!el) return;
+        const formatted = formatMetric(metric);
+        el.textContent = formatted.text;
+        el.title = formatted.title;
+        el.dataset.valid = metric && metric.valid ? 'true' : 'false';
+    }
+
+    async function refresh() {
+        try {
+            const resp = await fetch('/api/telemetry');
+            if (!resp.ok) return;
+            const data = await resp.json();
+            const metrics = data.metrics || {};
+            const derived = data.derived || {};
+            const usedPct = derived.memory_used_pct;
+            const usedMb = derived.memory_used_mb;
+
+            paint(fields.total, metrics.memory_total_mb);
+            paint(fields.free, metrics.memory_free_mb);
+            paint(fields.freq, metrics.frequency_mhz);
+            paint(fields.power, metrics.package_power_w);
+            paint(fields.temp, metrics.temperature_c);
+
+            if (usedPct === null || usedPct === undefined) {
+                if (gpuRing) {
+                    gpuRing.style.strokeDashoffset = CIRCUMFERENCE.toFixed(2);
+                    gpuRing.setAttribute('aria-label', 'Device memory usage unavailable');
+                }
+                if (gpuRingText) gpuRingText.textContent = '--';
+                if (gpuBar) gpuBar.style.width = '0%';
+                if (gpuBarText) {
+                    const reason = metrics.memory_free_mb && metrics.memory_free_mb.reason;
+                    gpuBarText.textContent = reason ? 'free memory not reported' : 'awaiting measurement';
+                    gpuBarText.title = reason || 'usage needs a measured total and free reading';
+                }
+                if (ringLabel) ringLabel.textContent = 'MEMORY USED';
+                drawTrace(null);
+            } else {
+                if (gpuRing) gpuRing.style.strokeDashoffset = (CIRCUMFERENCE * (1 - usedPct / 100)).toFixed(2);
+                if (gpuRingText) gpuRingText.textContent = `${Math.round(usedPct)}%`;
+                if (gpuBar) gpuBar.style.width = `${usedPct}%`;
+                const source = derived.memory_source;
+                const totalKey = source === 'system' ? 'system_memory_total_mb' : 'memory_total_mb';
+                const totalMetric = metrics[totalKey];
+                if (gpuBarText) {
+                    const total = totalMetric && totalMetric.valid ? totalMetric.value : null;
+                    const label = source === 'system' ? 'system memory' : 'device memory';
+                    gpuBarText.textContent = total
+                        ? `${label}: ${Math.round(usedMb)} of ${Math.round(total)} MB`
+                        : `${label}: ${Math.round(usedMb)} MB in use`;
+                    gpuBarText.title = `measured from ${source === 'system' ? 'the operating system' : 'Level Zero'}`;
+                }
+                if (ringLabel) ringLabel.textContent = source === 'system' ? 'SYSTEM MEMORY' : 'VRAM USED';
+                drawTrace(usedPct);
+            }
+
+            const npu = data.npu || {};
+            if (npuRingText) npuRingText.textContent = npu.state === 'loaded' ? 'LOADED' : 'IDLE';
+            if (npuRing) npuRing.style.strokeDashoffset = CIRCUMFERENCE.toFixed(2);
+            if (npuState) npuState.textContent = npu.state === 'loaded' ? 'NPU engine resident' : 'idle';
+            if (npuEngines) npuEngines.textContent = (npu.engines && npu.engines.length) ? npu.engines.join(', ') : 'none';
+            if (npuNote) npuNote.textContent = npu.reason || '';
+        } catch (_) {
+            /* Keep the last measured values; never substitute defaults. */
+        }
+    }
+
+    refresh();
+    setInterval(refresh, 3000);
 }
 
 /**
@@ -1234,14 +1462,14 @@ function initOllamaStudio() {
                 const recMapping = m.recommended_openvino || 'Custom GGUF';
 
                 tr.innerHTML = `
-                    <td><strong>${escapeHtml(m.model_name)}</strong></td>
-                    <td><span class="badge badge-intel">${escapeHtml(m.tag)}</span></td>
-                    <td class="font-mono">${sizeMb} MB</td>
-                    <td>
+                    <td data-label="Model"><strong>${escapeHtml(m.model_name)}</strong></td>
+                    <td data-label="Tag"><span class="badge badge-intel">${escapeHtml(m.tag)}</span></td>
+                    <td data-label="Size" class="font-mono">${sizeMb} MB</td>
+                    <td data-label="Blob">
                         <span class="status-indicator ${hasBlob ? 'online' : ''}">${hasBlob ? 'BLOB READY' : 'MISSING'}</span>
                     </td>
-                    <td><span class="text-cyan">${escapeHtml(recMapping)}</span></td>
-                    <td>
+                    <td data-label="OpenVINO mapping"><span class="text-cyan">${escapeHtml(recMapping)}</span></td>
+                    <td data-label="Actions">
                         <button class="btn btn-secondary btn-sm btn-inspect" data-name="${escapeHtml(m.model_name)}" data-tag="${escapeHtml(m.tag)}">Inspect GGUF</button>
                         <button class="btn btn-primary btn-sm btn-aot" data-name="${escapeHtml(m.model_name)}">AOT Compile</button>
                     </td>
@@ -1352,9 +1580,30 @@ function initOllamaStudio() {
 /**
  * Configure OpenVINO model hub catalog view.
  */
-function initModelHub() {
+async function initModelHub() {
     const hubContainer = document.getElementById('hub-cards-container');
     if (!hubContainer) return;
+
+    /**
+     * Read which catalogue models are actually present on this machine.
+     *
+     * @returns {Promise<Set<string>|null>} Installed model families, or null when
+     *   the inventory cannot be read (availability then reads "unknown", never
+     *   assumed).
+     */
+    async function loadInstalled() {
+        try {
+            const resp = await fetch('/api/tags');
+            if (!resp.ok) return null;
+            const data = await resp.json();
+            const models = Array.isArray(data.models) ? data.models : [];
+            return new Set(models.map((model) => String(model.name || model.model || '').split(':')[0]));
+        } catch (_) {
+            return null;
+        }
+    }
+
+    const installed = await loadInstalled();
 
     const curatedModels = [
         { id: 'llama-3.2-3b', arch: 'Llama 3.2', prec: 'INT4 NNCF', params: '3.21B', device: 'GPU', desc: 'Meta Llama 3.2 3B optimized for Intel Arc GPU with XMX acceleration.' },
@@ -1369,17 +1618,20 @@ function initModelHub() {
         const card = document.createElement('div');
         card.className = 'glass-card hub-card';
         card.innerHTML = `
-            <div class="card-header">
-                <div>
-                    <span class="badge badge-intel">${m.arch}</span>
+            <div class="hub-row-identity">
+                <div class="hub-row-title">
                     <h4>${m.id}</h4>
+                    <span class="badge badge-intel">${m.arch}</span>
+                    <span class="badge badge-emerald">${m.prec}</span>
+                    <span class="hub-row-availability" data-state="${installed === null ? 'unknown' : (installed.has(m.id) ? 'installed' : 'not installed')}">${installed === null ? 'availability unknown' : (installed.has(m.id) ? 'installed' : 'not installed')}</span>
                 </div>
-                <span class="badge badge-emerald">${m.prec}</span>
+                <p class="hub-row-desc">${m.desc}</p>
             </div>
-            <p style="font-size:0.85rem; color:var(--text-secondary); margin-bottom:16px;">${m.desc}</p>
-            <div class="metric-row"><span class="metric-label">Parameters</span><span class="metric-val">${m.params}</span></div>
-            <div class="metric-row"><span class="metric-label">Target Silicon</span><span class="metric-val text-cyan">${m.device}</span></div>
-            <button class="btn btn-primary btn-sm" style="width:100%; margin-top:16px;" onclick="pullModel('${m.id}')">
+            <dl class="hub-row-meta">
+                <div><dt>Parameters</dt><dd>${m.params}</dd></div>
+                <div><dt>Target silicon</dt><dd>${m.device}</dd></div>
+            </dl>
+            <button class="btn btn-secondary btn-sm hub-row-action" data-model="${m.id}" onclick="pullModel('${m.id}')">
                 Download OpenVINO IR
             </button>
         `;
@@ -1667,21 +1919,45 @@ function initBatchCockpit() {
         return;
     }
 
+    /**
+     * Mark the batch card as having no measurement, so the gauge never claims 0%.
+     *
+     * @param {string} reason Short explanation shown in the badge and tooltip.
+     */
+    function markBatchUnavailable(reason) {
+        if (statusBadge) {
+            statusBadge.textContent = 'NO DATA';
+            statusBadge.title = reason;
+        }
+        if (gaugePct) gaugePct.textContent = '--';
+        if (gaugePath) gaugePath.setAttribute('d', 'M 20 100 A 80 80 0 0 1 20 100');
+        if (ribbonActive) ribbonActive.textContent = '--';
+        if (ribbonQueue) ribbonQueue.textContent = '--';
+        if (ribbonBlocks) ribbonBlocks.textContent = '--';
+        if (ribbonPrefix) ribbonPrefix.textContent = '--';
+    }
+
     async function fetchBatchTelemetry() {
         try {
             const resp = await fetch('/api/batch/status');
             if (!resp.ok) {
+                markBatchUnavailable(`batch status returned HTTP ${resp.status}`);
                 return;
             }
             const data = await resp.json();
             updateBatchUI(data);
         } catch (err) {
-            console.debug('Batch telemetry poll skipped:', err);
+            markBatchUnavailable('batch telemetry unavailable: ' + err.message);
         }
     }
 
     function updateBatchUI(data) {
-        const utilPct = typeof data.vram_block_utilization_pct === 'number' ? data.vram_block_utilization_pct : 0.0;
+        const rawUtil = data && data.vram_block_utilization_pct;
+        if (typeof rawUtil !== 'number') {
+            markBatchUnavailable('the batch scheduler did not report a KV utilisation figure');
+            return;
+        }
+        const utilPct = rawUtil;
         const mu = Math.max(0.0, Math.min(1.0, utilPct / 100.0));
         const theta = mu * Math.PI;
         const cx = 100;
@@ -1769,20 +2045,47 @@ function initBatchCockpit() {
 }
 
 /**
- * Initialize Arc MultiModal Studio dashboard, SSE streaming client, and HTML5 video playback.
- * 
- * Manages reactive pipeline stage progress transitions, Little's Law event buffer decoding,
- * HTMLMediaElement zero-leak memory lifecycle, and Stage latency scorecards.
+ * Initialize Arc MultiModal Studio 3-Stage SaaS controller, storyboard editor, and SSE video player.
+ *
+ * Manages Stage 1 (Brief & Avatar Anchor), Stage 2 (Interactive Scene Storyboard),
+ * Stage 3 (Real-Time 4-Step Render Progress & Theater Playback), and null-safe telemetry.
  */
 function initMultiModalStudio() {
+    const btnPlan = document.getElementById('btn-generate-storyboard');
     const btnProduce = document.getElementById('btn-produce-video');
     const btnBench = document.getElementById('btn-studio-bench');
+    const btnBackBrief = document.getElementById('btn-back-to-brief');
+    const btnAddScene = document.getElementById('btn-add-scene');
+    const btnBackStoryboard = document.getElementById('btn-back-to-storyboard');
+
     const promptInput = document.getElementById('studio-prompt');
+    const avatarAnchorInput = document.getElementById('studio-avatar-anchor');
+    const toneSelect = document.getElementById('studio-tone');
+    const aspectSelect = document.getElementById('studio-aspect');
     const durationSelect = document.getElementById('studio-duration');
     const resolutionSelect = document.getElementById('studio-resolution');
     const fpsSelect = document.getElementById('studio-fps');
     const modalitySelect = document.getElementById('studio-modality');
     const execModeSelect = document.getElementById('studio-exec-mode');
+    const seedInput = document.getElementById('studio-seed');
+    const subtitlesCheck = document.getElementById('studio-subtitles');
+
+    const stagePanels = {
+        1: document.getElementById('studio-stage-1'),
+        2: document.getElementById('studio-stage-2'),
+        3: document.getElementById('studio-stage-3'),
+    };
+    const wizardPills = {
+        1: document.getElementById('wizard-pill-1'),
+        2: document.getElementById('wizard-pill-2'),
+        3: document.getElementById('wizard-pill-3'),
+    };
+
+    const toastEl = document.getElementById('studio-toast');
+    const statusPill = document.getElementById('studio-status-pill');
+    const sceneCountPill = document.getElementById('studio-scene-count-pill');
+    const storyboardMetaBadge = document.getElementById('storyboard-meta-badge');
+    const renderElapsedEl = document.getElementById('studio-render-elapsed');
 
     const progressCard = document.getElementById('studio-progress-card');
     const progressFill = document.getElementById('studio-progress-fill');
@@ -1806,38 +2109,148 @@ function initMultiModalStudio() {
     const scenesContainer = document.getElementById('studio-scenes-container');
     const scenesGrid = document.getElementById('studio-scenes-grid');
 
-    const roiCloudCost = document.getElementById('roi-cloud-cost');
-    const roiMonthlySavings = document.getElementById('roi-monthly-savings');
-    const roiPayback = document.getElementById('roi-payback');
-
-    const presetButtons = document.querySelectorAll('.btn-preset');
-
-    const presets = {
-        quantum: 'Create a 15-second scientific documentary teaser explaining quantum entanglement in binary stars with dramatic voiceover and cosmic visual slides.',
-        blackhole: 'Produce a 10-second cinematic sci-fi visualization of an accretion disk orbiting a supermassive black hole with gravitational lensing.',
-        silicon: 'Showcase the Intel Arc GPU architecture featuring Xe Matrix Extensions (XMX) systolic arrays and Level Zero zero-copy memory transfer.'
-    };
-
-    if (presetButtons) {
-        presetButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                const key = btn.getAttribute('data-preset');
-                if (presets[key] && promptInput) {
-                    promptInput.value = presets[key];
-                    promptInput.focus();
-                }
-            });
-        });
-    }
+    let plannedScenes = [];
+    let renderTimerId = null;
 
     if (!btnProduce) {
         return;
     }
 
     /**
-     * Reset stage indicator classes across all steps.
-     * 
-     * @param {string} targetStepId Active step identifier to highlight.
+     * Display a non-blocking SaaS toast notification in the Studio header.
+     *
+     * @param {string} message Notification text to display.
+     * @param {'info'|'success'|'error'} variant Visual severity style.
+     */
+    function showStudioToast(message, variant = 'info') {
+        if (!toastEl) return;
+        toastEl.textContent = message;
+        toastEl.classList.remove('hidden', 'toast-error', 'toast-success');
+        if (variant === 'error') toastEl.classList.add('toast-error');
+        if (variant === 'success') toastEl.classList.add('toast-success');
+    }
+
+    /**
+     * Hide the Studio toast notification banner.
+     */
+    function hideStudioToast() {
+        if (toastEl) toastEl.classList.add('hidden');
+    }
+
+    /**
+     * Switch active SaaS workflow stage panel and update wizard pill highlights.
+     *
+     * @param {number} stageNum Stage index (1, 2, or 3).
+     */
+    function showStudioStage(stageNum) {
+        Object.entries(stagePanels).forEach(([idx, el]) => {
+            if (!el) return;
+            el.classList.toggle('hidden', Number(idx) !== stageNum);
+        });
+        Object.entries(wizardPills).forEach(([idx, pill]) => {
+            if (!pill) return;
+            const n = Number(idx);
+            pill.classList.toggle('active', n === stageNum);
+            pill.classList.toggle('completed', n < stageNum);
+        });
+    }
+
+    Object.entries(wizardPills).forEach(([idx, pill]) => {
+        if (!pill) return;
+        pill.addEventListener('click', () => {
+            const target = Number(idx);
+            if (target === 2 && plannedScenes.length === 0) {
+                showStudioToast('Generate a script & storyboard in Stage 1 first.', 'info');
+                return;
+            }
+            showStudioStage(target);
+        });
+    });
+
+    const presets = {
+        agi: 'ChatGPT AGI is a LIE?! Expose the harsh reality of next-token prediction vs true Artificial General Intelligence in a punchy 25-second Hinglish YouTube Short with a 3-second hook.',
+        quantum: 'Create a 20-second scientific explainer on quantum entanglement in binary stars with a 3-second hook and clear visual metaphors.',
+        blackhole: 'Produce a 20-second sci-fi breakdown of a supermassive black hole event horizon and gravitational lensing.',
+        silicon: 'Showcase how Intel Arc GPUs and NPU run local AI video generation with zero cloud fees and Unified Shared Memory.'
+    };
+
+    document.querySelectorAll('.btn-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-preset');
+            if (presets[key] && promptInput) {
+                promptInput.value = presets[key];
+                promptInput.focus();
+            }
+        });
+    });
+
+    document.querySelectorAll('.btn-anchor-preset').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const anchor = btn.getAttribute('data-anchor');
+            if (anchor && avatarAnchorInput) {
+                avatarAnchorInput.value = anchor;
+            }
+        });
+    });
+
+    document.querySelectorAll('.btn-code-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const prefix = btn.getAttribute('data-code-prompt');
+            const chatInput = document.getElementById('chat-input');
+            if (prefix && chatInput) {
+                chatInput.value = prefix;
+                chatInput.focus();
+            }
+        });
+    });
+
+    if (promptInput) {
+        promptInput.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                if (btnPlan) btnPlan.click();
+            }
+        });
+    }
+
+    const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+    const appLayout = document.querySelector('.app-layout');
+    if (btnToggleSidebar && appLayout) {
+        btnToggleSidebar.addEventListener('click', () => {
+            appLayout.classList.toggle('sidebar-collapsed');
+        });
+    }
+
+    const btnUnloadMemory = document.getElementById('btn-unload-memory');
+    if (btnUnloadMemory) {
+        btnUnloadMemory.addEventListener('click', async () => {
+            btnUnloadMemory.disabled = true;
+            try {
+                const resp = await fetch('/api/models/unload', { method: 'POST' });
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                const data = await resp.json();
+                showStudioToast(`Freed memory (${data.unloaded_count} cached engine(s) unloaded).`, 'success');
+            } catch (err) {
+                showStudioToast(`Free memory failed: ${err.message}`, 'error');
+            } finally {
+                btnUnloadMemory.disabled = false;
+            }
+        });
+    }
+
+    if (aspectSelect && resolutionSelect) {
+        aspectSelect.addEventListener('change', () => {
+            const ar = aspectSelect.value;
+            if (ar === '16:9') resolutionSelect.value = '768x512';
+            else if (ar === '9:16') resolutionSelect.value = '512x768';
+            else if (ar === '1:1') resolutionSelect.value = '512x512';
+        });
+    }
+
+    /**
+     * Update Stage 3 stepper indicator classes.
+     *
+     * @param {string} targetStepId Active step element ID.
      */
     function updateStageProgress(targetStepId) {
         let reachedActive = false;
@@ -1857,7 +2270,7 @@ function initMultiModalStudio() {
     }
 
     /**
-     * Mark all stages as successfully completed.
+     * Mark all Stage 3 stepper items as completed.
      */
     function markAllStagesCompleted() {
         allSteps.forEach(step => {
@@ -1869,8 +2282,8 @@ function initMultiModalStudio() {
     }
 
     /**
-     * Populate telemetry table rows with stage latencies and memory consumption.
-     * 
+     * Populate telemetry table rows safely even when peak_memory_mb is null.
+     *
      * @param {Array<Object>} telemetries List of StageTelemetry objects.
      */
     function renderTelemetryTable(telemetries) {
@@ -1878,68 +2291,311 @@ function initMultiModalStudio() {
         telemetryBody.innerHTML = '';
         telemetries.forEach(item => {
             const row = document.createElement('tr');
+            const memText = item.peak_memory_mb != null ? `${Number(item.peak_memory_mb).toFixed(0)} MB` : '—';
+            const latText = item.latency_ms != null ? `${Number(item.latency_ms).toFixed(1)} ms` : '—';
+            const tpVal = item.throughput_value != null ? Number(item.throughput_value).toFixed(2) : '—';
             row.innerHTML = `
-                <td style="font-weight: 600;">${escapeHtml(item.stage_name)}</td>
-                <td><span class="badge ${item.device_used === 'GPU' ? 'badge-intel' : 'badge-emerald'}">${escapeHtml(item.device_used)}</span></td>
-                <td class="font-mono text-cyan">${item.latency_ms.toFixed(1)} ms</td>
-                <td class="font-mono">${item.peak_memory_mb.toFixed(0)} MB</td>
-                <td class="font-mono text-muted">${item.throughput_value.toFixed(1)} ${escapeHtml(item.throughput_metric)}</td>
+                <td style="font-weight: 600;">${escapeHtml(item.stage_name || '')}</td>
+                <td><span class="badge ${item.device_used === 'GPU' ? 'badge-intel' : 'badge-emerald'}">${escapeHtml(item.device_used || 'CPU')}</span></td>
+                <td class="font-mono text-cyan">${latText}</td>
+                <td class="font-mono">${memText}</td>
+                <td class="font-mono text-muted">${tpVal} ${escapeHtml(item.throughput_metric || '')}</td>
             `;
             telemetryBody.appendChild(row);
         });
     }
 
     /**
-     * Render decomposed director scenes as structured UI cards.
-     * 
-     * @param {Array<Object>} scenes List of ScenePlan objects.
+     * Synchronize storyboard summary badges with current plannedScenes array.
+     */
+    function updateStoryboardBadges() {
+        const totalDur = plannedScenes.reduce((acc, s) => acc + Number(s.duration_seconds || 5.0), 0);
+        if (sceneCountPill) sceneCountPill.textContent = String(plannedScenes.length);
+        if (storyboardMetaBadge) {
+            storyboardMetaBadge.textContent = `${plannedScenes.length} Scenes • ${totalDur.toFixed(1)}s`;
+        }
+    }
+
+    /**
+     * Render interactive editable scene cards in Stage 2.
+     *
+     * @param {Array<Object>} scenes Array of ScenePlan objects.
      */
     function renderScenes(scenes) {
-        if (!scenesGrid || !Array.isArray(scenes)) return;
+        plannedScenes = (scenes || []).map((s, idx) => ({
+            scene_id: idx + 1,
+            title: s.title || `Scene ${idx + 1}`,
+            narration_text: s.narration_text || '',
+            visual_prompt: s.visual_prompt || '',
+            duration_seconds: Number(s.duration_seconds || s.duration_sec || 5.0),
+            modality: s.modality || (modalitySelect ? modalitySelect.value : 'IMAGE_SLIDE'),
+            camera_motion: s.camera_motion || 'slow push in',
+            shot_type: s.shot_type || 'A-Roll Avatar',
+            transition: s.transition || (idx === 0 ? 'Hard Cut' : 'Cross-Dissolve'),
+            subtitle_keywords: Array.isArray(s.subtitle_keywords) ? s.subtitle_keywords : [],
+            seed: s.seed != null ? s.seed : (seedInput ? parseInt(seedInput.value, 10) || 42 : 42),
+        }));
+        updateStoryboardBadges();
+
+        if (!scenesGrid) return;
         scenesGrid.innerHTML = '';
-        scenes.forEach((scene, idx) => {
+
+        plannedScenes.forEach((scene, idx) => {
             const card = document.createElement('div');
-            card.className = 'scene-card';
-            const dur = scene.duration_seconds || scene.duration_sec || 5.0;
+            card.className = 'scene-editor-card';
+            const wordCount = scene.narration_text.trim() ? scene.narration_text.trim().split(/\s+/).length : 0;
+            const keywordsStr = (scene.subtitle_keywords || []).join(', ');
+
             card.innerHTML = `
-                <div class="scene-card-header">
-                    <span class="scene-idx">SCENE ${scene.scene_id || idx + 1}</span>
-                    <span class="badge badge-subtle">${dur.toFixed(1)}s • ${escapeHtml(scene.camera_motion || 'STATIC')}</span>
+                <div class="scene-editor-head">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span class="scene-idx">SCENE ${scene.scene_id}</span>
+                        <span class="badge ${scene.shot_type === 'A-Roll Avatar' ? 'badge-intel' : 'badge-subtle'}">${escapeHtml(scene.shot_type)}</span>
+                    </div>
+                    <div style="display:flex; gap:6px;">
+                        <button type="button" class="btn btn-outline btn-sm btn-regen-scene" data-idx="${idx}" title="Regenerate this scene">↻</button>
+                        <button type="button" class="btn btn-outline btn-sm btn-del-scene" data-idx="${idx}" title="Delete scene">✕</button>
+                    </div>
                 </div>
-                <div class="scene-body">
-                    <p class="scene-script"><strong>Voiceover:</strong> "${escapeHtml(scene.narration_text)}"</p>
-                    <p class="scene-visual-prompt"><strong>Prompt:</strong> ${escapeHtml(scene.visual_prompt)}</p>
+                <div class="scene-editor-field">
+                    <label>Title</label>
+                    <input type="text" class="sc-title" data-idx="${idx}" value="${escapeHtml(scene.title)}" />
+                </div>
+                <div class="scene-editor-controls">
+                    <div class="scene-editor-field">
+                        <label>Shot Type</label>
+                        <select class="sc-shot" data-idx="${idx}">
+                            <option value="A-Roll Avatar" ${scene.shot_type === 'A-Roll Avatar' ? 'selected' : ''}>A-Roll Avatar</option>
+                            <option value="B-Roll Visual" ${scene.shot_type === 'B-Roll Visual' ? 'selected' : ''}>B-Roll Visual</option>
+                            <option value="Diagram/Text Overlay" ${scene.shot_type === 'Diagram/Text Overlay' ? 'selected' : ''}>Diagram/Text</option>
+                        </select>
+                    </div>
+                    <div class="scene-editor-field">
+                        <label>Transition</label>
+                        <select class="sc-transition" data-idx="${idx}">
+                            <option value="Hard Cut" ${scene.transition === 'Hard Cut' ? 'selected' : ''}>Hard Cut</option>
+                            <option value="Cross-Dissolve" ${scene.transition === 'Cross-Dissolve' ? 'selected' : ''}>Cross-Dissolve</option>
+                        </select>
+                    </div>
+                    <div class="scene-editor-field">
+                        <label>Sec (4–7s)</label>
+                        <input type="number" class="sc-duration" data-idx="${idx}" step="0.5" min="2" max="15" value="${scene.duration_seconds}" />
+                    </div>
+                </div>
+                <div class="scene-editor-field">
+                    <label>Voiceover Script</label>
+                    <textarea class="sc-narration" data-idx="${idx}" rows="3">${escapeHtml(scene.narration_text)}</textarea>
+                    <div class="scene-pacing-meta">
+                        <span>${wordCount} words</span>
+                        <span>~${(wordCount / Math.max(1, scene.duration_seconds)).toFixed(1)} words/sec</span>
+                    </div>
+                </div>
+                <div class="scene-editor-field">
+                    <label>Visual Prompt</label>
+                    <textarea class="sc-visual" data-idx="${idx}" rows="2">${escapeHtml(scene.visual_prompt)}</textarea>
+                </div>
+                <div class="scene-editor-field">
+                    <label>Highlight Keywords (comma-separated)</label>
+                    <input type="text" class="sc-keywords" data-idx="${idx}" value="${escapeHtml(keywordsStr)}" />
                 </div>
             `;
             scenesGrid.appendChild(card);
         });
-        if (scenesContainer) {
-            scenesContainer.classList.remove('hidden');
-        }
+
+        scenesGrid.querySelectorAll('.sc-title').forEach(el => {
+            el.addEventListener('input', e => {
+                plannedScenes[Number(e.target.dataset.idx)].title = e.target.value;
+            });
+        });
+        scenesGrid.querySelectorAll('.sc-shot').forEach(el => {
+            el.addEventListener('change', e => {
+                plannedScenes[Number(e.target.dataset.idx)].shot_type = e.target.value;
+                renderScenes(plannedScenes);
+            });
+        });
+        scenesGrid.querySelectorAll('.sc-transition').forEach(el => {
+            el.addEventListener('change', e => {
+                plannedScenes[Number(e.target.dataset.idx)].transition = e.target.value;
+            });
+        });
+        scenesGrid.querySelectorAll('.sc-duration').forEach(el => {
+            el.addEventListener('change', e => {
+                plannedScenes[Number(e.target.dataset.idx)].duration_seconds = Math.max(2.0, parseFloat(e.target.value) || 5.0);
+                updateStoryboardBadges();
+            });
+        });
+        scenesGrid.querySelectorAll('.sc-narration').forEach(el => {
+            el.addEventListener('input', e => {
+                plannedScenes[Number(e.target.dataset.idx)].narration_text = e.target.value;
+            });
+        });
+        scenesGrid.querySelectorAll('.sc-visual').forEach(el => {
+            el.addEventListener('input', e => {
+                plannedScenes[Number(e.target.dataset.idx)].visual_prompt = e.target.value;
+            });
+        });
+        scenesGrid.querySelectorAll('.sc-keywords').forEach(el => {
+            el.addEventListener('input', e => {
+                plannedScenes[Number(e.target.dataset.idx)].subtitle_keywords = e.target.value
+                    .split(',')
+                    .map(k => k.trim())
+                    .filter(Boolean);
+            });
+        });
+        scenesGrid.querySelectorAll('.btn-del-scene').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (plannedScenes.length <= 1) {
+                    showStudioToast('At least 1 scene is required for rendering.', 'error');
+                    return;
+                }
+                const idx = Number(btn.getAttribute('data-idx'));
+                plannedScenes.splice(idx, 1);
+                renderScenes(plannedScenes);
+            });
+        });
+        scenesGrid.querySelectorAll('.btn-regen-scene').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const idx = Number(btn.getAttribute('data-idx'));
+                btn.disabled = true;
+                btn.textContent = '…';
+                try {
+                    const resp = await fetch('/v1/studio/plan/scene', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            prompt: promptInput ? promptInput.value.trim() : '',
+                            scene: plannedScenes[idx],
+                            avatar_anchor: avatarAnchorInput ? avatarAnchorInput.value.trim() : '',
+                            tone_language: toneSelect ? toneSelect.value : 'English / Conversational',
+                            fixed_seed: seedInput ? parseInt(seedInput.value, 10) || 42 : 42,
+                        })
+                    });
+                    if (!resp.ok) {
+                        const errTxt = await resp.text();
+                        throw new Error(`HTTP ${resp.status}: ${errTxt}`);
+                    }
+                    const updated = await resp.json();
+                    plannedScenes[idx] = updated;
+                    renderScenes(plannedScenes);
+                    showStudioToast(`Scene ${idx + 1} regenerated.`, 'success');
+                } catch (err) {
+                    showStudioToast(`Scene regeneration failed: ${err.message}`, 'error');
+                } finally {
+                    btn.disabled = false;
+                    btn.textContent = '↻';
+                }
+            });
+        });
+
+        if (scenesContainer) scenesContainer.classList.remove('hidden');
+    }
+
+    if (btnPlan) {
+        btnPlan.addEventListener('click', async () => {
+            hideStudioToast();
+            const prompt = promptInput ? promptInput.value.trim() : '';
+            if (!prompt) {
+                showStudioToast('Please enter your topic, context, or script notes first.', 'error');
+                return;
+            }
+
+            btnPlan.disabled = true;
+            btnPlan.textContent = '⏳ Directing Storyboard...';
+            if (statusPill) statusPill.textContent = 'PLANNING';
+
+            try {
+                const resp = await fetch('/v1/studio/plan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt,
+                        avatar_anchor: avatarAnchorInput ? avatarAnchorInput.value.trim() : '',
+                        tone_language: toneSelect ? toneSelect.value : 'English / Conversational',
+                        aspect_ratio: aspectSelect ? aspectSelect.value : '16:9',
+                        target_duration_sec: durationSelect ? parseFloat(durationSelect.value) : 20.0,
+                        visual_modality: modalitySelect ? modalitySelect.value : 'IMAGE_SLIDE',
+                        fixed_seed: seedInput ? parseInt(seedInput.value, 10) || 42 : 42,
+                    })
+                });
+                if (!resp.ok) {
+                    const errDetail = await resp.text();
+                    throw new Error(`HTTP ${resp.status}: ${errDetail}`);
+                }
+                const data = await resp.json();
+                renderScenes(data.scenes || []);
+                showStudioStage(2);
+                showStudioToast(`Storyboard ready: ${data.scenes.length} scenes (${data.total_estimated_duration_sec}s). Review or edit before rendering.`, 'success');
+                if (statusPill) statusPill.textContent = 'STORYBOARD READY';
+            } catch (err) {
+                showStudioToast(`Director planning failed: ${err.message}`, 'error');
+                if (statusPill) statusPill.textContent = 'PLAN ERROR';
+            } finally {
+                btnPlan.disabled = false;
+                btnPlan.textContent = '✨ Generate Script & Storyboard';
+            }
+        });
+    }
+
+    if (btnBackBrief) btnBackBrief.addEventListener('click', () => showStudioStage(1));
+    if (btnBackStoryboard) btnBackStoryboard.addEventListener('click', () => showStudioStage(2));
+
+    if (btnAddScene) {
+        btnAddScene.addEventListener('click', () => {
+            const nextId = plannedScenes.length + 1;
+            plannedScenes.push({
+                scene_id: nextId,
+                title: `Scene ${nextId}`,
+                narration_text: 'Add your voiceover narration for this scene.',
+                visual_prompt: 'Clean modern studio visual with soft cyan lighting.',
+                duration_seconds: 5.0,
+                modality: modalitySelect ? modalitySelect.value : 'IMAGE_SLIDE',
+                camera_motion: 'slow push in',
+                shot_type: nextId % 2 === 1 ? 'A-Roll Avatar' : 'B-Roll Visual',
+                transition: 'Cross-Dissolve',
+                subtitle_keywords: [],
+                seed: seedInput ? parseInt(seedInput.value, 10) || 42 : 42,
+            });
+            renderScenes(plannedScenes);
+        });
     }
 
     btnProduce.addEventListener('click', async () => {
+        hideStudioToast();
         const prompt = promptInput ? promptInput.value.trim() : '';
         if (!prompt) {
-            alert('Please enter a creative brief prompt for video production.');
+            showStudioToast('Please enter a creative brief prompt for video production.', 'error');
             return;
         }
 
-        const duration = durationSelect ? parseFloat(durationSelect.value) : 15.0;
-        const resolution = resolutionSelect ? resolutionSelect.value : '512x512';
+        showStudioStage(3);
+        const duration = durationSelect ? parseFloat(durationSelect.value) : 20.0;
+        const resolution = resolutionSelect ? resolutionSelect.value : '768x512';
         const fps = fpsSelect ? parseInt(fpsSelect.value, 10) : 16;
         const modality = modalitySelect ? modalitySelect.value : 'IMAGE_SLIDE';
-        const execMode = execModeSelect ? execModeSelect.value : 'HETEROGENEOUS_PARALLEL';
+        const execMode = execModeSelect ? execModeSelect.value : 'SEQUENTIAL_EXCLUSIVE';
 
         btnProduce.disabled = true;
+        if (btnPlan) btnPlan.disabled = true;
         if (btnBench) btnBench.disabled = true;
+        if (statusPill) statusPill.textContent = 'RENDERING';
 
         if (progressCard) progressCard.classList.remove('hidden');
         if (progressFill) progressFill.style.width = '5%';
         if (progressPct) progressPct.textContent = '5%';
-        if (progressStatus) progressStatus.textContent = 'Contacting Director Agent...';
+        if (progressStatus) {
+            progressStatus.textContent = 'Starting Audio-First Studio Pipeline...';
+            progressStatus.style.color = '';
+        }
 
         updateStageProgress('step-planning');
+
+        const startTs = performance.now();
+        if (renderTimerId) clearInterval(renderTimerId);
+        renderTimerId = setInterval(() => {
+            if (renderElapsedEl) {
+                renderElapsedEl.textContent = `${((performance.now() - startTs) / 1000).toFixed(1)}s elapsed`;
+            }
+        }, 250);
 
         if (videoPlayer) {
             videoPlayer.pause();
@@ -1949,18 +2605,24 @@ function initMultiModalStudio() {
         }
         if (videoPlaceholder) videoPlaceholder.classList.remove('hidden');
         if (downloadBtn) downloadBtn.classList.add('hidden');
-        if (videoBadge) videoBadge.textContent = 'Generating...';
+        if (videoBadge) videoBadge.textContent = 'Rendering...';
 
-        const resParts = (resolutionSelect ? resolutionSelect.value : '512x512').split('x');
+        const resParts = resolution.split('x');
         const resTuple = [parseInt(resParts[0], 10), parseInt(resParts[1], 10)];
 
         const requestBody = {
-            prompt: prompt,
+            prompt,
             target_duration_sec: duration,
             resolution: resTuple,
-            fps: fps,
+            fps,
             visual_modality: modality,
-            strategy: execMode
+            strategy: execMode,
+            avatar_anchor: avatarAnchorInput ? avatarAnchorInput.value.trim() : '',
+            tone_language: toneSelect ? toneSelect.value : 'English / Conversational',
+            aspect_ratio: aspectSelect ? aspectSelect.value : '16:9',
+            fixed_seed: seedInput ? parseInt(seedInput.value, 10) || 42 : 42,
+            enable_subtitles: subtitlesCheck ? subtitlesCheck.checked : true,
+            scenes: plannedScenes.length > 0 ? plannedScenes : null,
         };
 
         try {
@@ -1971,7 +2633,8 @@ function initMultiModalStudio() {
             });
 
             if (!response.ok) {
-                throw new Error(`HTTP error ${response.status}: ${response.statusText}`);
+                const errText = await response.text();
+                throw new Error(`HTTP ${response.status}: ${errText || response.statusText}`);
             }
 
             const reader = response.body.getReader();
@@ -1999,7 +2662,7 @@ function initMultiModalStudio() {
                         continue;
                     }
 
-                    if (eventData.progress && progressFill && progressPct) {
+                    if (eventData.progress != null && progressFill && progressPct) {
                         const pct = Math.min(100, Math.max(0, Math.round(eventData.progress)));
                         progressFill.style.width = `${pct}%`;
                         progressPct.textContent = `${pct}%`;
@@ -2014,13 +2677,15 @@ function initMultiModalStudio() {
                         updateStageProgress('step-audio');
                     } else if (eventData.stage === 'VISUAL_GENERATION') {
                         updateStageProgress('step-visual');
-                    } else if (eventData.stage === 'COMPOSITION') {
+                    } else if (eventData.stage === 'TIMELINE_MUXING' || eventData.stage === 'COMPOSITION') {
+                        updateStageProgress('step-usm');
                         updateStageProgress('step-muxing');
                     } else if (eventData.stage === 'COMPLETED') {
                         markAllStagesCompleted();
-                        if (progressStatus) progressStatus.textContent = 'Production Complete! Video Ready.';
+                        if (progressStatus) progressStatus.textContent = 'Production Complete! MP4 Ready.';
                         if (progressFill) progressFill.style.width = '100%';
                         if (progressPct) progressPct.textContent = '100%';
+                        if (statusPill) statusPill.textContent = 'COMPLETED';
 
                         const payload = eventData.payload;
                         if (payload) {
@@ -2038,23 +2703,27 @@ function initMultiModalStudio() {
                             if (videoBadge) videoBadge.textContent = '100% Synced';
                             if (videoMeta) {
                                 const resStr = Array.isArray(payload.resolution) ? `${payload.resolution[0]}x${payload.resolution[1]}` : payload.resolution;
-                                videoMeta.textContent = `${resStr} • ${payload.total_duration_sec.toFixed(1)}s • MP4`;
+                                videoMeta.textContent = `${resStr} • ${payload.total_duration_sec.toFixed(1)}s • MP4 (-14 LUFS)`;
                             }
                             const stagesList = (payload.telemetry && (payload.telemetry.stage_breakdowns || payload.telemetry.stages)) || [];
                             if (stagesList.length > 0) {
                                 renderTelemetryTable(stagesList);
                             }
                             const scenesList = payload.script_scenes || payload.scenes || [];
-                            if (scenesList.length > 0) {
+                            if (scenesList.length > 0 && plannedScenes.length === 0) {
                                 renderScenes(scenesList);
                             }
+                            showStudioToast('Final MP4 video rendered and synchronized.', 'success');
                         }
                     } else if (eventData.stage === 'FAILED') {
+                        const errMsg = eventData.error || 'Unknown pipeline error';
                         if (progressStatus) {
-                            progressStatus.textContent = `Generation Failed: ${eventData.error || 'Unknown error'}`;
+                            progressStatus.textContent = `Generation Failed: ${errMsg}`;
                             progressStatus.style.color = '#EF4444';
                         }
                         if (videoBadge) videoBadge.textContent = 'Failed';
+                        if (statusPill) statusPill.textContent = 'FAILED';
+                        showStudioToast(`Render failed: ${errMsg}`, 'error');
                     }
                 }
             }
@@ -2063,17 +2732,26 @@ function initMultiModalStudio() {
                 progressStatus.textContent = `Pipeline Error: ${err.message}`;
                 progressStatus.style.color = '#EF4444';
             }
+            if (statusPill) statusPill.textContent = 'ERROR';
+            showStudioToast(`Pipeline Error: ${err.message}`, 'error');
         } finally {
+            if (renderTimerId) {
+                clearInterval(renderTimerId);
+                renderTimerId = null;
+            }
             btnProduce.disabled = false;
+            if (btnPlan) btnPlan.disabled = false;
             if (btnBench) btnBench.disabled = false;
         }
     });
 
     if (btnBench) {
         btnBench.addEventListener('click', async () => {
+            hideStudioToast();
+            showStudioStage(3);
             btnBench.disabled = true;
             if (progressCard) progressCard.classList.remove('hidden');
-            if (progressStatus) progressStatus.textContent = 'Running Multi-Model Statistical Co-Benchmark (3 iterations, 1 warmup)...';
+            if (progressStatus) progressStatus.textContent = 'Running Multi-Model Co-Benchmark (3 iterations, 1 warmup)...';
             if (progressFill) progressFill.style.width = '30%';
             if (progressPct) progressPct.textContent = '30%';
 
@@ -2084,44 +2762,38 @@ function initMultiModalStudio() {
                     body: JSON.stringify({
                         prompt: promptInput ? promptInput.value.trim() : 'Scientific documentary co-benchmark',
                         iterations: 3,
-                        warmup_runs: 1
+                        warmup_runs: 1,
+                        strategy: execModeSelect ? execModeSelect.value : 'SEQUENTIAL_EXCLUSIVE',
                     })
                 });
 
                 if (!resp.ok) {
-                    throw new Error(`Benchmark HTTP ${resp.status}`);
+                    const errTxt = await resp.text();
+                    throw new Error(`Benchmark HTTP ${resp.status}: ${errTxt}`);
                 }
 
                 const report = await resp.json();
-                if (progressStatus) progressStatus.textContent = `Co-Benchmark Complete! Speedup: ${report.usm_transfer.speedup_vs_ipc.toFixed(0)}x over IPC.`;
+                const avgMs = Number(report.avg_e2e_latency_ms || 0).toFixed(1);
+                const usmUs = Number(report.avg_usm_transfer_us || 0).toFixed(2);
+                if (progressStatus) progressStatus.textContent = `Co-Benchmark Complete! Avg E2E: ${avgMs} ms | USM: ${usmUs} µs`;
                 if (progressFill) progressFill.style.width = '100%';
                 if (progressPct) progressPct.textContent = '100%';
 
-                if (report.stage_breakdowns) {
-                    const mapped = Object.entries(report.stage_breakdowns).map(([name, stat]) => ({
+                if (report.stage_latencies_ms) {
+                    const mapped = Object.entries(report.stage_latencies_ms).map(([name, meanMs]) => ({
                         stage_name: name,
-                        device_used: name === 'AUDIO' ? 'NPU' : name === 'VISUAL' ? 'GPU' : 'CPU',
-                        latency_ms: stat.mean_ms,
-                        peak_memory_mb: 180.0,
-                        throughput_value: stat.ci95_ms,
+                        device_used: name.includes('AUDIO') ? 'NPU' : name.includes('VISUAL') ? 'GPU' : 'CPU',
+                        latency_ms: meanMs,
+                        peak_memory_mb: null,
+                        throughput_value: report.ci95_latency_ms || 0,
                         throughput_metric: '± CI95 ms'
                     }));
                     renderTelemetryTable(mapped);
                 }
-
-                if (report.cloud_roi && roiCloudCost) {
-                    roiCloudCost.textContent = `$${report.cloud_roi.cloud_cost_per_video.toFixed(2)}`;
-                    if (roiMonthlySavings) {
-                        roiMonthlySavings.textContent = `$${report.cloud_roi.savings_at_10k_monthly.toFixed(0)}`;
-                    }
-                    if (roiPayback) {
-                        roiPayback.textContent = `< ${report.cloud_roi.breakeven_generations} runs`;
-                    }
-                }
+                showStudioToast(`Co-Benchmark finished (${report.iterations} iterations, avg ${avgMs} ms).`, 'success');
             } catch (err) {
-                if (progressStatus) {
-                    progressStatus.textContent = `Benchmark Error: ${err.message}`;
-                }
+                if (progressStatus) progressStatus.textContent = `Benchmark Error: ${err.message}`;
+                showStudioToast(`Benchmark Error: ${err.message}`, 'error');
             } finally {
                 btnBench.disabled = false;
             }

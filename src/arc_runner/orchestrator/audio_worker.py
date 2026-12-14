@@ -7,7 +7,12 @@ Strictly adheres to Level 2.2 Docstrings-Only standards and Proof M3.
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import tempfile
 import time
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -80,12 +85,12 @@ class StudioAudioWorker:
                     voice=scene.voice_slug,
                     speed=1.0,
                 )
-                raw_samples = result.audio
+                raw_samples = result.audio_samples
                 sample_rate = result.sample_rate
             except Exception as exc:
                 raise AudioWorkerExecutionError(f"Engine TTS failed for scene {scene.scene_id}: {exc}") from exc
         else:
-            raw_samples, sample_rate = self._generate_synthetic_speech_waveform(scene)
+            raw_samples, sample_rate = self._synthesize_neural_or_synthetic(scene)
 
         duration_sec = float(len(raw_samples)) / float(sample_rate) if sample_rate > 0 else 0.0
 
@@ -144,6 +149,138 @@ class StudioAudioWorker:
         sample_count = max(1, round(duration_sec * sample_rate))
         return np.zeros(sample_count, dtype=np.float32)
 
+    def _synthesize_neural_or_synthetic(
+        self,
+        scene: ScenePlan,
+    ) -> tuple[np.ndarray, int]:
+        """Use local Edge-TTS neural speech when available in production, else synthetic carrier.
+
+        Args:
+            scene: Target scene plan containing narration text.
+
+        Returns:
+            Tuple of (1D float32 numpy array, sample_rate).
+        """
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return self._generate_synthetic_speech_waveform(scene)
+
+        edge_exe = shutil.which("edge-tts")
+        ffmpeg_exe = shutil.which("ffmpeg")
+        if edge_exe and ffmpeg_exe:
+            try:
+                return self._render_edge_tts_pcm(scene.narration_text, edge_exe, ffmpeg_exe)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"Edge-TTS fallback failed ({exc}); trying local SAPI5 pyttsx3.")
+
+        try:
+            return self._render_pyttsx3_pcm(scene.narration_text, ffmpeg_exe)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"Local pyttsx3 fallback failed ({exc}); using synthetic carrier waveform.")
+
+        return self._generate_synthetic_speech_waveform(scene)
+
+    def _render_pyttsx3_pcm(
+        self,
+        text: str,
+        ffmpeg_exe: str | None = None,
+    ) -> tuple[np.ndarray, int]:
+        """Synthesize offline spoken narration using Windows SAPI5 pyttsx3 and resample to 24kHz PCM.
+
+        Args:
+            text: Spoken narration text.
+            ffmpeg_exe: Optional path to ffmpeg for clean 24kHz mono resampling.
+
+        Returns:
+            Tuple of (1D float32 numpy array, sample_rate).
+        """
+        import pyttsx3
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            raw_wav = Path(tmpdir) / "sapi_raw.wav"
+            out_wav = Path(tmpdir) / "sapi_24k.wav"
+            engine = pyttsx3.init()
+            engine.setProperty("rate", 172)
+            engine.save_to_file(text, str(raw_wav))
+            engine.runAndWait()
+            engine.stop()
+
+            target_wav = raw_wav
+            if ffmpeg_exe and raw_wav.exists():
+                subprocess.run(
+                    [
+                        ffmpeg_exe,
+                        "-y",
+                        "-i",
+                        str(raw_wav),
+                        "-ac",
+                        "1",
+                        "-ar",
+                        str(self._sample_rate),
+                        "-sample_fmt",
+                        "s16",
+                        str(out_wav),
+                    ],
+                    capture_output=True,
+                    check=True,
+                    timeout=15.0,
+                )
+                target_wav = out_wav
+
+            with wave.open(str(target_wav), "rb") as wf:
+                frames = wf.readframes(wf.getnframes())
+                pcm = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+                return pcm, wf.getframerate()
+
+    def _render_edge_tts_pcm(
+        self,
+        text: str,
+        edge_exe: str,
+        ffmpeg_exe: str,
+        voice: str = "en-IN-PrabhatNeural",
+    ) -> tuple[np.ndarray, int]:
+        """Synthesize natural neural speech via edge-tts and decode to 24kHz mono float32 PCM.
+
+        Args:
+            text: Spoken narration text.
+            edge_exe: Path to edge-tts executable.
+            ffmpeg_exe: Path to ffmpeg executable.
+            voice: Neural voice identifier (default Indian English/Hinglish male creator).
+
+        Returns:
+            Tuple of (1D float32 numpy array, 24000).
+        """
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mp3_path = Path(tmpdir) / "speech.mp3"
+            wav_path = Path(tmpdir) / "speech.wav"
+            subprocess.run(
+                [edge_exe, "--voice", voice, "--text", text, "--write-media", str(mp3_path)],
+                capture_output=True,
+                check=True,
+                timeout=20.0,
+            )
+            subprocess.run(
+                [
+                    ffmpeg_exe,
+                    "-y",
+                    "-i",
+                    str(mp3_path),
+                    "-ac",
+                    "1",
+                    "-ar",
+                    str(self._sample_rate),
+                    "-sample_fmt",
+                    "s16",
+                    str(wav_path),
+                ],
+                capture_output=True,
+                check=True,
+                timeout=15.0,
+            )
+            with wave.open(str(wav_path), "rb") as wf:
+                frames = wf.readframes(wf.getnframes())
+                pcm = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
+                return pcm, wf.getframerate()
+
     def _generate_synthetic_speech_waveform(
         self,
         scene: ScenePlan,
@@ -198,8 +335,13 @@ class StudioAudioWorker:
         Returns:
             Boolean indicating whether NPU model was successfully discovered and loaded.
         """
+        from arc_runner.core.model_paths import ModelPathProvider
+
+        unified_dir = ModelPathProvider.ensure_models_dir()
         search_paths = [
-            models_dir or Path("models/kokoro-82m"),
+            models_dir or (unified_dir / "kokoro-82m"),
+            unified_dir / "kokoro-82m-int8",
+            Path("models/kokoro-82m"),
             Path("models/kokoro"),
             Path("models"),
         ]

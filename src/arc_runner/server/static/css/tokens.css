@@ -1,14 +1,18 @@
 /**
  * Intel Arc Model Studio - Design Tokens
- * 
+ *
  * Mathematically derived tokens for spatial rhythm, typography, color science,
  * specular elevations, and harmonic motion physics.
- * 
+ *
  * Disciplines:
  * - Spatial 8pt Grid (ui-ux-core)
- * - Major Third Modular Typographic Scale (design-tokens-core)
+ * - Major Third Modular Typographic Scale with fluid clamp() (design-tokens-core)
  * - Perceptually Uniform OKLCH Color Space & APCA Contrast (frontend-design)
  * - Damped Harmonic Oscillator Physics (animations-core)
+ *
+ * Every spacing, radius, type and motion value in the studio resolves to a
+ * token declared here. shell.css is the only stylesheet allowed to introduce
+ * new visual values, and it may only reference these tokens.
  */
 
 :root {
@@ -31,16 +35,65 @@
   --space-80: 80px;
   --space-96: 96px;
 
+  /* Unambiguous spacing scale for the shell/chrome layers.
+     style.css remaps --space-1..6 (--space-4 becomes 24px, --space-2 becomes 8px),
+     so the design layers must never read those aliases. --sp-N is always N px. */
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-40: 40px;
+  --sp-48: 48px;
+  --sp-64: 64px;
+  --sp-96: 96px;
+
+  /* Semantic rhythm aliases (used by shell.css so intent beats pixel) */
+  --gap-inline: var(--sp-8);
+  --gap-stack: var(--sp-16);
+  --gap-section: var(--sp-24);
+  --gap-page: var(--sp-32);
+
   /* Layout Partitions (Golden Ratio Phi = 1.618034) */
-  --sidebar-width: 260px;
+  --sidebar-width: 244px;
+  --sidebar-rail-width: 64px;
+  --topbar-height: 56px;
+  --page-head-height: 120px;
+  --content-max: 1560px;
+  --content-pad-inline: var(--sp-24);
+  --control-height-sm: 28px;
+  --control-height: 34px;
+  --control-height-lg: 40px;
   --cockpit-split-primary: 61.8%;
   --cockpit-split-telemetry: 38.2%;
 
+  /* Z-INDEX TIERS (one ladder, no ad-hoc numbers anywhere else) */
+  --z-base: 0;
+  --z-sticky: 100;
+  --z-sidebar: 200;
+  --z-overlay: 300;
+  --z-palette: 400;
+  --z-toast: 500;
+
   /* ==========================================================================
      TYPOGRAPHY: MAJOR THIRD MODULAR SCALE (design-tokens-core)
-     Ratio r = 1.250, Base S_0 = 16px
+     Ratio r = 1.250, Base S_0 = 16px, fluid between 320px and 1440px viewports
      S_n = 16 * (1.25)^n
      ========================================================================== */
+  --font-family-display: 'Space Grotesk', 'Inter', system-ui, -apple-system,
+    'Segoe UI Variable Display', 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-family-sans: 'Inter', 'Plus Jakarta Sans', system-ui, -apple-system,
+    'Segoe UI Variable Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-family-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', SFMono-Regular,
+    Menlo, Consolas, 'Liberation Mono', monospace;
+
+  --font-display: var(--font-family-display);
+  --font-sans: var(--font-family-sans);
+  --font-mono: var(--font-family-mono);
+
   --font-size-xs: 12.8px;
   --font-size-sm: 14px;
   --font-size-base: 16px;
@@ -49,53 +102,133 @@
   --font-size-2xl: 31.25px;
   --font-size-3xl: 39.06px;
 
-  /* Font Families */
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Fluid ramp (GATE 6: clamp() only, never fixed px per breakpoint) */
+  --text-2xs: clamp(10.5px, 0.68rem + 0.05vw, 11.5px);
+  --text-xs: clamp(11.5px, 0.72rem + 0.06vw, 12.8px);
+  --text-sm: clamp(13px, 0.79rem + 0.08vw, 14px);
+  --text-base: clamp(14.5px, 0.86rem + 0.1vw, 16px);
+  --text-md: clamp(16px, 0.92rem + 0.2vw, 18px);
+  --text-lg: clamp(18px, 1rem + 0.35vw, 21px);
+  --text-xl: clamp(21px, 1.1rem + 0.55vw, 26px);
+  --text-2xl: clamp(25px, 1.25rem + 0.9vw, 33px);
+  --text-3xl: clamp(30px, 1.4rem + 1.5vw, 42px);
 
-  /* Font Weights */
+  /* Chrome type, derived by scripts/ui_math.py from base 16 / Major Third 1.25.
+     n=-2 eyebrow, n=-1 nav + meta, n=0 body, n=+3 page title. */
+  --text-chrome-eyebrow: 10.24px;
+  --text-chrome-nav: 12.8px;
+  --text-chrome-body: 16px;
+  --text-chrome-title: 31.25px;
+  --lh-chrome-eyebrow: 1.625;
+  --lh-chrome-nav: 1.559;
+  --lh-chrome-title: 1.15;
+  --tracking-chrome-eyebrow: 0.12em;
+  --tracking-chrome-title: -0.035em;
+
+  /* Card anatomy, derived by scripts/ui_math.py card_spec(): 16px padding,
+     12px grid gap (proximity 1.33:1), 12px radius, elevation-1 -> 2 on hover. */
+  /* Reading measure (Bringhurst: 66 characters) and the minimum touch target. */
+  --measure: 66ch;
+  --touch-target: 44px;
+  /* Data rows: 44px touch minimum, 36px header, 16px inline padding. */
+  --row-height: 44px;
+  --step-height: 32px;
+  --table-head-height: 36px;
+  --row-pad-inline: 16px;
+  --card-padding: 16px;
+  --card-padding-compact: 12px;
+  --text-card-title: 20px;
+  --card-radius: 12px;
+  --card-grid-gap: 12px;
+  --card-header-gap: 16px;
+
+  /* Chrome geometry: 40px nav target (Fitts ID 4.91 bits vs 5.64 at 24px),
+     4px inside a group vs 24px between groups (Gestalt proximity 6:1). */
+  --nav-item-height: 40px;
+  --nav-icon-size: 16px;
+  --nav-gap: 4px;
+  --nav-group-gap: 24px;
+
   --font-weight-regular: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
   --font-weight-bold: 700;
+  --font-weight-black: 800;
 
-  /* Line Heights */
   --line-height-tight: 1.2;
   --line-height-snug: 1.35;
   --line-height-base: 1.5;
   --line-height-relaxed: 1.625;
 
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
+  --tracking-wide: 0.04em;
+  --tracking-eyebrow: 0.12em;
+
   /* ==========================================================================
      COLOR FOUNDATION: PERCEPTUALLY UNIFORM OKLCH (design-tokens-core)
      Engineered for dark studio consoles. Guaranteed APCA L_c >= 75 (WCAG AAA).
      ========================================================================== */
-  /* Surfaces & Canvas */
-  --color-canvas-base: oklch(0.14 0.015 250);
-  --color-surface-card: oklch(0.18 0.022 250);
-  --color-surface-elevated: oklch(0.22 0.028 250);
-  --color-surface-glass: oklch(0.18 0.022 250 / 0.72);
-  --color-surface-hover: oklch(0.24 0.032 250 / 0.85);
+  /* Surfaces & Canvas (Deep Obsidian #090A0F + Elevated Slate #11131A in OKLCH) */
+  --color-canvas-base: oklch(0.122 0.006 265);
+  --color-canvas-sunken: oklch(0.148 0.008 265);
+  --color-surface-card: oklch(0.186 0.014 265);
+  --color-surface-elevated: oklch(0.215 0.017 265);
+  --color-surface-glass: oklch(0.186 0.014 265 / 0.86);
+  --color-surface-hover: oklch(0.245 0.02 265 / 0.92);
+  --color-surface-inset: oklch(1 0 0 / 0.03);
+  --color-surface-scrim: oklch(0.09 0.01 265 / 0.72);
 
   /* Borders & Dividers */
   --color-border-subtle: oklch(1 0 0 / 0.08);
-  --color-border-focus: oklch(0.78 0.16 215 / 0.6);
-  --color-border-glass: oklch(1 0 0 / 0.12);
+  --color-border-strong: oklch(1 0 0 / 0.14);
+  --color-border-focus: oklch(0.77 0.155 215 / 0.55);
+  --color-border-glass: oklch(1 0 0 / 0.08);
 
-  /* Brand & Silicon Accents */
-  --color-accent-arc: oklch(0.78 0.16 215);
-  --color-accent-arc-glow: oklch(0.78 0.16 215 / 0.25);
+  /* Brand & Silicon Accents (Arc Cyan #00C7FD in OKLCH) */
+  --color-accent-arc: oklch(0.795 0.125 235);
+  --color-accent-arc-glow: oklch(0.82 0.13 235 / 0.22);
+  --color-accent-arc-soft: oklch(0.795 0.125 235 / 0.14);
+  --color-accent-iris: oklch(0.72 0.13 280);
+  --color-accent-iris-soft: oklch(0.72 0.13 280 / 0.16);
+  --color-accent-arc-deep: oklch(0.52 0.13 250);
   --color-accent-emerald: oklch(0.75 0.18 150);
   --color-accent-emerald-glow: oklch(0.75 0.18 150 / 0.25);
   --color-accent-amber: oklch(0.76 0.16 65);
   --color-accent-amber-glow: oklch(0.76 0.16 65 / 0.25);
   --color-accent-coral: oklch(0.68 0.22 25);
   --color-accent-coral-glow: oklch(0.68 0.22 25 / 0.25);
+  --color-accent-violet: oklch(0.68 0.19 300);
 
   /* Typography Text Colors */
-  --color-text-primary: oklch(0.96 0.01 250);
-  --color-text-secondary: oklch(0.78 0.02 250);
-  --color-text-muted: oklch(0.62 0.02 250);
+  --color-text-primary: oklch(0.965 0.006 250);
+  --color-text-secondary: oklch(0.785 0.016 258);
+  /* L=0.72 is the minimum lightness that reaches APCA Lc >= 60 on the canvas
+     (derived by scripts/ui_math.py find_lightness_for_apca), so small muted
+     labels stay readable instead of decorative. */
+  --color-text-muted: oklch(0.72 0.018 258);
   --color-text-disabled: oklch(0.42 0.015 250);
+
+  /* Chart / data series (one perceptual family, never ad-hoc hex) */
+  --chart-series-1: var(--color-accent-arc);
+  --chart-series-2: var(--color-accent-emerald);
+  --chart-series-3: var(--color-accent-amber);
+  --chart-series-4: var(--color-accent-violet);
+  --chart-series-5: var(--color-accent-coral);
+  --chart-grid: oklch(1 0 0 / 0.06);
+
+  /* Semantic surface aliases (shell.css consumes these, not raw OKLCH) */
+  --bg-primary: var(--color-canvas-base);
+  --bg-sunken: var(--color-canvas-sunken);
+  --bg-secondary: var(--color-surface-card);
+  --bg-elevated: var(--color-surface-elevated);
+  --bg-glass: var(--color-surface-glass);
+  --bg-inset: var(--color-surface-inset);
+  --border-glass: var(--color-border-glass);
+  --border-strong: var(--color-border-strong);
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-muted);
 
   /* ==========================================================================
      BORDER RADII & SPECULAR SHADOWS (css-core)
@@ -106,17 +239,29 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+  --radius-2xl: 20px;
   --radius-pill: 9999px;
 
   /* Specular Shadow Elevations */
   --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.15);
+  --elevation-1: 0 1px 2px oklch(0 0 0 / 0.20), 0 1px 3px oklch(0 0 0 / 0.14);
+  --elevation-2: 0 2px 4px oklch(0 0 0 / 0.22), 0 4px 12px oklch(0 0 0 / 0.16), 0 1px 2px oklch(0 0 0 / 0.18);
+  --elevation-3: 0 8px 16px oklch(0 0 0 / 0.26), 0 16px 40px oklch(0 0 0 / 0.20), 0 2px 4px oklch(0 0 0 / 0.18);
+  --chrome-highlight: inset 0 1px 0 oklch(1 0 0 / 0.06);
   --shadow-card: 0 2px 4px oklch(0 0 0 / 0.18), 0 8px 24px oklch(0 0 0 / 0.28);
   --shadow-elevated: 0 4px 8px oklch(0 0 0 / 0.24), 0 16px 40px oklch(0 0 0 / 0.38);
+  --shadow-overlay: 0 24px 64px oklch(0 0 0 / 0.55), 0 2px 8px oklch(0 0 0 / 0.35);
   --shadow-glow-arc: 0 0 20px var(--color-accent-arc-glow);
   --shadow-glow-emerald: 0 0 20px var(--color-accent-emerald-glow);
 
   /* Glass Optics */
   --backdrop-blur-glass: blur(16px) saturate(180%);
+  --backdrop-blur-chrome: blur(20px) saturate(140%);
+
+  /* Focus ring (GATE 8: one ring, always visible, never removed) */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring-color: var(--color-accent-arc);
 
   /* ==========================================================================
      MOTION PHYSICS: DAMPED HARMONIC OSCILLATOR (animations-core)
@@ -125,6 +270,7 @@
      ========================================================================== */
   --ease-spring: cubic-bezier(0.2, 0.0, 0.0, 1.0);
   --ease-in-out: cubic-bezier(0.4, 0.0, 0.2, 1.0);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --duration-micro: 120ms;
   --duration-interaction: 180ms;
   --duration-panel: 240ms;

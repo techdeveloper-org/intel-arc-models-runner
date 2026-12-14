@@ -21,7 +21,7 @@ import numpy as np
 from arc_runner.core.exceptions import ArcRunnerError
 from arc_runner.core.logging import get_logger
 from arc_runner.orchestrator.audio_ducking import AmbientAudioDuckingEngine
-from arc_runner.orchestrator.models import SceneArtifact, ScenePlan
+from arc_runner.orchestrator.models import SceneArtifact, ScenePlan, TransitionType
 
 logger = get_logger("orchestrator.muxer")
 
@@ -63,6 +63,8 @@ class StudioTimelineCompositor:
         fps: int = 16,
         ambient_audio_pcm: np.ndarray | None = None,
         enable_cross_dissolve: bool = True,
+        normalize_lufs: float = -14.0,
+        ambient_duck_db: float = -22.0,
     ) -> tuple[Path, float, int]:
         """Align scene timelines, concatenate streams, and encode final synchronized MP4 video.
 
@@ -73,6 +75,8 @@ class StudioTimelineCompositor:
             fps: Video playback framerate.
             ambient_audio_pcm: Optional ambient musical soundscape PCM to duck beneath dialogue.
             enable_cross_dissolve: Whether to apply alpha cross-dissolve transitions between scenes.
+            normalize_lufs: Target voiceover integrated loudness in LUFS (default -14.0).
+            ambient_duck_db: Ambient soundtrack ducking attenuation in dB (default -22.0).
 
         Returns:
             Tuple of (final_mp4_path, total_duration_seconds, total_convergence_iterations).
@@ -95,15 +99,21 @@ class StudioTimelineCompositor:
             total_iterations += iters
 
         concat_audio, sample_rate = self._concatenate_audio_tracks(aligned_artifacts)
+        concat_audio = self._ducking_engine.normalize_lufs(concat_audio, target_lufs=normalize_lufs)
 
         if ambient_audio_pcm is not None and len(ambient_audio_pcm) > 0:
-            concat_audio = self._ducking_engine.apply_ducking(concat_audio, ambient_audio_pcm)
+            concat_audio = self._ducking_engine.apply_ducking(
+                concat_audio,
+                ambient_audio_pcm,
+                duck_db=ambient_duck_db,
+            )
 
         if enable_cross_dissolve and self._transition_frames > 0 and len(aligned_artifacts) > 1:
             concat_frames = self._compose_dissolve_timeline(
                 aligned_artifacts,
                 fps=fps,
                 transition_frames=self._transition_frames,
+                scenes=scenes,
             )
         else:
             concat_frames = self._concatenate_video_frames(aligned_artifacts)
@@ -206,29 +216,39 @@ class StudioTimelineCompositor:
         fps: int,
         transition_frames: int = 8,
         overlap: bool = False,
+        scenes: list[ScenePlan] | None = None,
     ) -> list[np.ndarray]:
-        """Blend consecutive scene boundaries with an alpha cross-dissolve manifold (Proof M8).
+        """Blend consecutive scene boundaries respecting per-scene Hard Cut vs Cross-Dissolve rules.
 
         Args:
             artifacts: Sequence of aligned SceneArtifact items.
             fps: Playback framerate.
             transition_frames: Maximum transition window length in frames.
             overlap: If True, overlaps and trims timeline by transition window; if False, in-place blend.
+            scenes: Optional list of ScenePlan objects specifying per-scene transition type.
 
         Returns:
-            Continuous sequence of uint8 RGB frame arrays featuring smooth cross-dissolves.
+            Continuous sequence of uint8 RGB frame arrays featuring smooth cross-dissolves or hard cuts.
         """
-        valid_scenes = [a for a in artifacts if a.frames]
-        if not valid_scenes:
+        valid_pairs = [
+            (a, scenes[i] if scenes and i < len(scenes) else None)
+            for i, a in enumerate(artifacts)
+            if a.frames
+        ]
+        if not valid_pairs:
             return []
-        if len(valid_scenes) == 1:
-            return list(valid_scenes[0].frames or [])
+        if len(valid_pairs) == 1:
+            return list(valid_pairs[0][0].frames or [])
 
         timeline: list[np.ndarray] = []
 
-        for idx in range(len(valid_scenes)):
-            curr_frames = [f.copy() for f in (valid_scenes[idx].frames or [])]
+        for idx, (art, scene_meta) in enumerate(valid_pairs):
+            curr_frames = [f.copy() for f in (art.frames or [])]
             if idx == 0:
+                timeline.extend(curr_frames)
+                continue
+
+            if scene_meta is not None and scene_meta.transition == TransitionType.HARD_CUT:
                 timeline.extend(curr_frames)
                 continue
 

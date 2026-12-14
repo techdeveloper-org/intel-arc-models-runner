@@ -1,0 +1,353 @@
+/* ==========================================================================
+   Arc Runner - Chrome (design layer)
+   --------------------------------------------------------------------------
+   Owns the look of the application chrome only: the rail, the command trigger,
+   the top bar, the breadcrumb, the status cluster and the page head. Loaded
+   after shell.css, which owns geometry and behaviour. Every value here
+   resolves to a token; see docs/uiux/CHROME_SPEC.md.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Canvas: graphite instrument surface, not a black void
+   -------------------------------------------------------------------------- */
+
+body {
+    font-family: var(--font-family-sans);
+    font-size: var(--text-chrome-body);
+    line-height: 1.5;
+    background-color: var(--color-canvas-base);
+    background-image:
+        radial-gradient(1100px 560px at 82% -12%, oklch(0.795 0.125 235 / 0.10), transparent 68%),
+        radial-gradient(760px 460px at 4% 108%, oklch(0.72 0.13 280 / 0.07), transparent 70%);
+    background-attachment: fixed;
+}
+
+#page-title,
+.brand-title,
+.kpi-value,
+.palette-input {
+    font-family: var(--font-family-display);
+}
+
+/* --------------------------------------------------------------------------
+   2. Rail
+   -------------------------------------------------------------------------- */
+
+.sidebar {
+    background-image: linear-gradient(
+        180deg,
+        var(--color-canvas-sunken) 0%,
+        var(--color-canvas-base) 62%,
+        var(--color-canvas-base) 100%
+    );
+    border-right: 1px solid var(--color-border-subtle);
+    box-shadow: var(--chrome-highlight);
+}
+
+.sidebar-brand {
+    position: relative;
+    padding-bottom: var(--sp-12);
+    margin-bottom: var(--sp-4);
+}
+
+/* The brand rule continues into the rail rule: the rail is the spine. */
+.sidebar-brand::after {
+    content: "";
+    position: absolute;
+    left: var(--sp-4);
+    right: var(--sp-4);
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(
+        90deg,
+        var(--color-border-strong),
+        var(--color-border-subtle) 62%,
+        transparent
+    );
+}
+
+.logo-icon {
+    background: linear-gradient(150deg, var(--color-accent-arc-soft), transparent 70%);
+    border: 1px solid var(--color-border-subtle);
+    box-shadow: var(--chrome-highlight);
+}
+
+.brand-title {
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+}
+
+.brand-badge {
+    color: var(--color-text-muted);
+    background: transparent;
+    border: 1px solid var(--color-border-strong);
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    letter-spacing: var(--tracking-chrome-eyebrow);
+    line-height: var(--lh-chrome-eyebrow);
+}
+
+/* --------------------------------------------------------------------------
+   3. Command trigger and navigation
+   -------------------------------------------------------------------------- */
+
+.cmd-trigger {
+    min-height: var(--nav-item-height);
+    font-size: var(--text-chrome-nav);
+    background: var(--color-canvas-sunken);
+    border: 1px solid var(--color-border-subtle);
+    box-shadow: var(--chrome-highlight);
+    font-family: var(--font-family-sans);
+}
+
+.cmd-trigger:hover {
+    border-color: var(--color-border-focus);
+    color: var(--color-text-secondary);
+}
+
+.cmd-trigger .kbd {
+    background: var(--color-surface-card);
+    border-color: var(--color-border-subtle);
+    color: var(--color-text-muted);
+    font-size: var(--text-2xs);
+}
+
+.nav-group-label {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--tracking-chrome-eyebrow);
+    line-height: var(--lh-chrome-eyebrow);
+    color: var(--color-text-muted);
+}
+
+.sidebar .nav-item {
+    min-height: var(--nav-item-height);
+    color: var(--color-text-secondary);
+    font-size: var(--text-chrome-nav);
+    line-height: var(--lh-chrome-nav);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0;
+}
+
+.sidebar .nav-item svg {
+    width: var(--nav-icon-size);
+    height: var(--nav-icon-size);
+    opacity: 0.7;
+    stroke-width: 1.75;
+}
+
+.nav-menu .nav-group {
+    gap: var(--nav-gap);
+}
+
+.nav-menu {
+    gap: var(--nav-group-gap);
+}
+
+.sidebar .nav-item:hover {
+    background: oklch(1 0 0 / 0.035);
+    color: var(--color-text-primary);
+}
+
+.sidebar .nav-item:hover svg {
+    opacity: 0.95;
+}
+
+/* The lit key: inset surface, 2px accent edge, 1px top highlight. */
+.sidebar .nav-item.active {
+    background-image: linear-gradient(
+        90deg,
+        oklch(0.795 0.125 235 / 0.16) 0%,
+        oklch(0.795 0.125 235 / 0.04) 60%,
+        transparent 100%
+    );
+    background-color: var(--color-canvas-sunken);
+    border-color: transparent;
+    border-left: 1px solid transparent;
+    box-shadow: var(--chrome-highlight);
+    color: var(--color-text-primary);
+    font-weight: var(--font-weight-semibold);
+}
+
+.sidebar .nav-item.active svg {
+    color: var(--color-accent-arc);
+    opacity: 1;
+}
+
+.sidebar .nav-item.active::before {
+    left: calc(-1 * var(--sp-12));
+    width: 2px;
+    height: var(--sp-16);
+    background: var(--color-accent-arc);
+    box-shadow: 0 0 10px var(--color-accent-arc-glow);
+}
+
+/* --------------------------------------------------------------------------
+   4. Top bar
+   -------------------------------------------------------------------------- */
+
+.top-bar {
+    background: color-mix(in oklch, var(--color-canvas-base) 82%, transparent);
+    border-bottom: 1px solid var(--color-border-subtle);
+    box-shadow: var(--chrome-highlight);
+}
+
+.breadcrumb {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-nav);
+    letter-spacing: 0.02em;
+}
+
+.breadcrumb a {
+    color: var(--color-text-muted);
+}
+
+.breadcrumb a:hover {
+    color: var(--color-text-primary);
+}
+
+.breadcrumb .current {
+    color: var(--color-text-secondary);
+    font-weight: var(--font-weight-medium);
+}
+
+.status-cluster {
+    background: var(--color-canvas-sunken);
+    border: 1px solid var(--color-border-subtle);
+    box-shadow: var(--chrome-highlight);
+}
+
+.chip-label {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    letter-spacing: var(--tracking-chrome-eyebrow);
+    line-height: var(--lh-chrome-eyebrow);
+    color: var(--color-text-muted);
+}
+
+.chip-value {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-nav);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------------------
+   5. Page head
+   -------------------------------------------------------------------------- */
+
+.page-head {
+    align-items: center;
+    padding-top: var(--sp-24);
+    padding-bottom: var(--sp-16);
+}
+
+.page-head-text {
+    gap: var(--sp-4);
+}
+
+.page-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-8);
+    margin-bottom: var(--sp-8);
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    line-height: var(--lh-chrome-eyebrow);
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--tracking-chrome-eyebrow);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+.page-eyebrow::before {
+    content: "";
+    width: var(--sp-8);
+    height: 1px;
+    background: var(--color-accent-arc);
+    box-shadow: 0 0 8px var(--color-accent-arc-glow);
+}
+
+#page-title {
+    font-family: var(--font-family-display);
+    font-size: var(--text-chrome-title);
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-chrome-title);
+    line-height: var(--lh-chrome-title);
+    color: var(--color-text-primary);
+}
+
+.subtitle {
+    font-size: var(--text-chrome-body);
+    line-height: 1.5;
+    color: var(--color-text-muted);
+    max-width: 66ch;
+}
+
+/* Chrome actions: quiet, hairline, never the accent. */
+.page-head-actions .btn {
+    min-height: var(--control-height-sm);
+    background: var(--color-canvas-sunken);
+    border: 1px solid var(--color-border-subtle);
+    color: var(--color-text-secondary);
+    box-shadow: var(--chrome-highlight);
+}
+
+.page-head-actions .btn:hover:not(:disabled) {
+    background: var(--color-surface-card);
+    border-color: var(--color-border-strong);
+    color: var(--color-text-primary);
+}
+
+/* --------------------------------------------------------------------------
+   6. Rail footer
+   -------------------------------------------------------------------------- */
+
+.hardware-pill {
+    background: var(--color-canvas-sunken);
+    border-color: var(--color-border-subtle);
+    box-shadow: var(--chrome-highlight);
+    font-family: var(--font-family-mono);
+    font-size: var(--text-2xs);
+    letter-spacing: 0.01em;
+}
+
+.sidebar-meta {
+    font-family: var(--font-family-mono);
+    font-size: var(--text-chrome-eyebrow);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   7. Collapsed rail and mobile drawer share the same lit-key language
+   -------------------------------------------------------------------------- */
+
+.app-layout.sidebar-collapsed .sidebar-brand::after {
+    left: var(--sp-8);
+    right: var(--sp-8);
+}
+
+.app-layout.sidebar-collapsed .sidebar .nav-item.active::before {
+    left: calc(-1 * var(--sp-8));
+}
+
+@media (max-width: 1024px) {
+    .sidebar {
+        background-image: linear-gradient(
+            180deg,
+            var(--color-canvas-sunken) 0%,
+            var(--color-canvas-base) 100%
+        );
+        box-shadow: var(--elevation-3);
+    }
+
+    .page-eyebrow {
+        margin-bottom: var(--sp-2);
+    }
+}

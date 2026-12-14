@@ -23,8 +23,12 @@ from arc_runner.orchestrator.models import (
     BenchmarkRequest,
     MultiModelBenchmarkReport,
     PipelineStage,
+    ScenePlan,
     StudioArtifactPayload,
+    StudioPlanRequest,
+    StudioPlanResponse,
     StudioProjectRequest,
+    StudioSceneRegenRequest,
 )
 from arc_runner.orchestrator.pipeline import StudioPipeline
 from arc_runner.server.errors import hidden_error
@@ -36,6 +40,113 @@ router = APIRouter(prefix="/v1/studio", tags=["Arc MultiModal Studio"])
 _PIPELINE = StudioPipeline()
 _BENCHMARKER = MultiModelCoBenchmarker(pipeline=_PIPELINE)
 _PROJECT_CACHE: dict[str, StudioArtifactPayload] = {}
+
+
+def _resolve_pipeline(raw_request: Request) -> StudioPipeline:
+    """Return the StudioPipeline bound to the application's ModelManager when available.
+
+    Args:
+        raw_request: Active FastAPI HTTP request.
+
+    Returns:
+        StudioPipeline instance sharing the server ModelManager.
+    """
+    app_manager = getattr(raw_request.app.state, "model_manager", None)
+    if app_manager is not None and _PIPELINE._manager is not app_manager:
+        _PIPELINE._manager = app_manager
+        _PIPELINE._director._model_manager = app_manager
+        _PIPELINE._audio_worker._model_manager = app_manager
+        _PIPELINE._visual_worker._model_manager = app_manager
+    return _PIPELINE
+
+
+@router.post(
+    "/plan",
+    response_model=StudioPlanResponse,
+    summary="Stage 1 -> Stage 2: Generate Editable Script & Storyboard",
+)
+async def plan_studio_storyboard(
+    request: StudioPlanRequest,
+    raw_request: Request,
+) -> StudioPlanResponse:
+    """Decompose raw user context into an editable multi-scene storyboard.
+
+    Args:
+        request: Validated StudioPlanRequest with context, avatar anchor, tone, and duration.
+        raw_request: Injected FastAPI HTTP request.
+
+    Returns:
+        StudioPlanResponse containing structured scenes ready for Stage 2 editing.
+
+    Raises:
+        HTTPException: If planning fails or input validation is rejected.
+    """
+    pipeline = _resolve_pipeline(raw_request)
+    project_req = StudioProjectRequest(
+        prompt=request.prompt,
+        target_duration_sec=request.target_duration_sec,
+        visual_modality=request.visual_modality,
+        avatar_anchor=request.avatar_anchor,
+        tone_language=request.tone_language,
+        aspect_ratio=request.aspect_ratio,
+        fixed_seed=request.fixed_seed,
+    )
+    try:
+        scenes = await get_worker(raw_request.app).submit(lambda ctx: pipeline.plan_scenes(project_req))
+        total_est = round(sum(s.duration_seconds for s in scenes), 1)
+        title = scenes[0].title if scenes else "Studio Production"
+        return StudioPlanResponse(
+            title=title,
+            total_estimated_duration_sec=total_est,
+            aspect_ratio=request.aspect_ratio,
+            avatar_anchor=request.avatar_anchor,
+            fixed_seed=request.fixed_seed,
+            scenes=scenes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except EngineUnavailableError:
+        raise
+    except Exception as exc:
+        raise hidden_error("studio storyboard planning failed", exc, f"Planning failed: {exc}") from exc
+
+
+@router.post(
+    "/plan/scene",
+    response_model=ScenePlan,
+    summary="Regenerate a Single Storyboard Scene",
+)
+async def regenerate_studio_scene(
+    request: StudioSceneRegenRequest,
+    raw_request: Request,
+) -> ScenePlan:
+    """Regenerate narration and visual prompt for a single scene in Stage 2.
+
+    Args:
+        request: StudioSceneRegenRequest containing brief context and target scene.
+        raw_request: Injected FastAPI HTTP request.
+
+    Returns:
+        Updated ScenePlan object.
+
+    Raises:
+        HTTPException: If single-scene regeneration fails.
+    """
+    pipeline = _resolve_pipeline(raw_request)
+    try:
+        return await get_worker(raw_request.app).submit(
+            lambda ctx: pipeline._director.regenerate_single_scene(
+                prompt=request.prompt,
+                scene=request.scene,
+                avatar_anchor=request.avatar_anchor,
+                tone_language=request.tone_language,
+                fixed_seed=request.fixed_seed,
+            )
+        )
+    except EngineUnavailableError:
+        raise
+    except Exception as exc:
+        raise hidden_error("scene regeneration failed", exc, f"Scene regeneration failed: {exc}") from exc
 
 
 @router.post(
@@ -61,6 +172,7 @@ async def generate_studio_project(
     Raises:
         HTTPException: If pipeline execution encounters fatal generation failure.
     """
+    pipeline = _resolve_pipeline(raw_request)
     worker = get_worker(raw_request.app)
     if stream:
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
@@ -74,7 +186,7 @@ async def generate_studio_project(
 
         def run_pipeline(ctx: JobContext) -> StudioArtifactPayload:
             """Execute the studio pipeline on the worker thread."""
-            return _PIPELINE.execute(request, progress_cb)
+            return pipeline.execute(request, progress_cb)
 
         async def pipeline_task() -> None:
             try:
@@ -90,8 +202,9 @@ async def generate_studio_project(
                     }
                 )
             except Exception as exc:  # noqa: BLE001
+                err_msg = f"Studio pipeline failed ({type(exc).__name__}). Check server logs for details."
                 logger.error("studio sse pipeline failed", extra={"error_class": type(exc).__name__, "error_detail": str(exc)[:1000]}, exc_info=exc)
-                await queue.put({"stage": "FAILED", "error": "Studio pipeline failed"})
+                await queue.put({"stage": "FAILED", "error": err_msg})
             finally:
                 await queue.put(None)
 
@@ -108,7 +221,7 @@ async def generate_studio_project(
         return StreamingResponse(event_generator(), media_type="text/event-stream")
 
     try:
-        payload = await worker.submit(lambda ctx: _PIPELINE.execute(request))
+        payload = await worker.submit(lambda ctx: pipeline.execute(request))
         _PROJECT_CACHE[payload.project_id] = payload
         return payload
     except EngineUnavailableError:

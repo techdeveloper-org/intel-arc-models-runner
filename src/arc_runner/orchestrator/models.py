@@ -38,6 +38,21 @@ class PipelineStage(str, Enum):
     FAILED = "FAILED"
 
 
+class ShotType(str, Enum):
+    """Editorial shot classification for avatar-style video scenes."""
+
+    A_ROLL_AVATAR = "A-Roll Avatar"
+    B_ROLL_VISUAL = "B-Roll Visual"
+    DIAGRAM_TEXT_OVERLAY = "Diagram/Text Overlay"
+
+
+class TransitionType(str, Enum):
+    """Supported inter-scene editorial cut and transition modes."""
+
+    HARD_CUT = "Hard Cut"
+    CROSS_DISSOLVE = "Cross-Dissolve"
+
+
 class ScenePlan(BaseModel):
     """Structured architectural plan for an individual scene segment in a production."""
 
@@ -49,6 +64,10 @@ class ScenePlan(BaseModel):
     modality: VisualModality = Field(default=VisualModality.IMAGE_SLIDE, description="Target visual rendering mode.")
     voice_slug: str | None = Field(default=None, description="Optional override speaker voice slug.")
     camera_motion: str = Field(default="slow pan", description="Camera motion styling cue for visual rendering.")
+    shot_type: ShotType = Field(default=ShotType.A_ROLL_AVATAR, description="Editorial shot type classification.")
+    transition: TransitionType = Field(default=TransitionType.CROSS_DISSOLVE, description="Transition entering this scene.")
+    subtitle_keywords: list[str] = Field(default_factory=list, description="Keywords highlighted in karaoke subtitles.")
+    seed: int | None = Field(default=None, description="Optional deterministic generation seed for visual consistency.")
 
     @field_validator("narration_text")
     @classmethod
@@ -104,6 +123,14 @@ class StudioProjectRequest(BaseModel):
     )
     export_format: str = Field(default="mp4", description="Output video container format ('mp4', 'mkv').")
     output_filename: str | None = Field(default=None, description="Optional custom destination filename.")
+    avatar_anchor: str = Field(default="", description="Consistent character and lighting prompt injected into A-Roll scenes.")
+    tone_language: str = Field(default="English / Conversational, authoritative", description="Target script language and tone.")
+    aspect_ratio: str = Field(default="16:9", description="Target aspect ratio ('16:9', '9:16', '1:1').")
+    fixed_seed: int | None = Field(default=42, description="Fixed seed locked across A-Roll scenes for character consistency.")
+    scenes: list[ScenePlan] | None = Field(default=None, description="Optional user-edited scenes bypassing LLM planning.")
+    enable_subtitles: bool = Field(default=True, description="Whether to burn karaoke-style subtitles onto frames.")
+    normalize_lufs: float = Field(default=-14.0, ge=-30.0, le=-6.0, description="Target voiceover loudness in LUFS.")
+    ambient_duck_db: float = Field(default=-22.0, ge=-40.0, le=0.0, description="Background music ducking level in dB.")
 
     @field_validator("prompt")
     @classmethod
@@ -238,3 +265,55 @@ class BenchmarkRequest(BaseModel):
         default=DeviceSchedulingStrategy.HETEROGENEOUS_PARALLEL,
         description="Target silicon scheduling policy.",
     )
+
+
+class StudioPlanRequest(BaseModel):
+    """Request payload for Stage 1 Director LLM script and storyboard planning."""
+
+    prompt: str = Field(description="Raw user context, topic, or script notes.")
+    avatar_anchor: str = Field(default="", description="Consistent avatar appearance and lighting prompt.")
+    tone_language: str = Field(default="English / Conversational, authoritative", description="Target tone and language.")
+    aspect_ratio: str = Field(default="16:9", description="Target video aspect ratio ('16:9', '9:16', '1:1').")
+    target_duration_sec: float = Field(default=30.0, ge=2.0, le=600.0, description="Target total video duration in seconds.")
+    visual_modality: VisualModality = Field(default=VisualModality.IMAGE_SLIDE, description="Default visual modality.")
+    fixed_seed: int | None = Field(default=42, description="Fixed seed for A-Roll character consistency.")
+
+    @field_validator("prompt")
+    @classmethod
+    def validate_plan_prompt(cls, value: str) -> str:
+        """Validate that planning prompt is non-empty.
+
+        Args:
+            value: Raw prompt string.
+
+        Returns:
+            Stripped prompt string.
+
+        Raises:
+            ValueError: If prompt is empty or whitespace.
+        """
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Studio plan prompt cannot be empty or whitespace.")
+        return cleaned
+
+
+class StudioPlanResponse(BaseModel):
+    """Response payload containing structured editable scenes from Director LLM."""
+
+    title: str = Field(description="Concise project title.")
+    total_estimated_duration_sec: float = Field(description="Sum of planned scene durations.")
+    aspect_ratio: str = Field(description="Target aspect ratio.")
+    avatar_anchor: str = Field(description="Applied avatar appearance anchor.")
+    fixed_seed: int | None = Field(default=42, description="Applied fixed seed.")
+    scenes: list[ScenePlan] = Field(description="Ordered list of editable ScenePlan objects.")
+
+
+class StudioSceneRegenRequest(BaseModel):
+    """Request payload to regenerate a single scene within an existing storyboard."""
+
+    prompt: str = Field(description="Original creative brief or topic context.")
+    scene: ScenePlan = Field(description="Current scene object to regenerate.")
+    avatar_anchor: str = Field(default="", description="Avatar appearance anchor for A-Roll consistency.")
+    tone_language: str = Field(default="English / Conversational, authoritative", description="Target tone and language.")
+    fixed_seed: int | None = Field(default=42, description="Fixed seed for A-Roll consistency.")

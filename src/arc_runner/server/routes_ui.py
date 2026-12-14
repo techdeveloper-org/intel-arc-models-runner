@@ -20,14 +20,12 @@ from arc_runner.core.logging import get_logger
 from arc_runner.core.model_paths import ModelPathProvider
 from arc_runner.core.path_policy import allowed_roots, ensure_path_allowed, resolve_inside
 from arc_runner.engine.aot_cache import AOTCompilationManager
-from arc_runner.engine.embedding_engine import EmbeddingEngine
 from arc_runner.hub.ollama_importer import OllamaImporter
 from arc_runner.server.errors import hidden_error
 from arc_runner.server.worker import JobContext, LoadPhaseError, get_worker
 from arc_runner.quant.gguf_parser import GGUFParser
 from arc_runner.quant.transpiler import (
     GGUFTranspiler,
-    TranspilationError,
     UnsupportedBitWidthError,
 )
 
@@ -133,6 +131,8 @@ async def get_ui_dashboard(request: Request) -> HTMLResponse:
         "/benchmarks": "tab-benchmark",
         "/embeddings": "tab-embeddings",
         "/studio": "tab-studio",
+        "/audio": "tab-audio",
+        "/vision": "tab-vision",
     }
     titles = {
         "tab-cockpit": "Heterogeneous Silicon Cockpit",
@@ -142,6 +142,8 @@ async def get_ui_dashboard(request: Request) -> HTMLResponse:
         "tab-benchmark": "Hardware Benchmarking Suite",
         "tab-embeddings": "Intel® AI Boost Vector Embeddings Studio",
         "tab-studio": "Intel® Arc™ Multi-Modal Autonomous Studio",
+        "tab-audio": "Intel® Audio & Voice Studio",
+        "tab-vision": "Intel® Arc™ Vision & Motion Studio",
     }
     active_tab = routes.get(request.url.path, "tab-cockpit")
 
@@ -160,9 +162,11 @@ async def get_ui_dashboard(request: Request) -> HTMLResponse:
         lambda match: f'{match.group(1)}{match.group(2)}{match.group(3)}{" active" if match.group(2) == active_tab else ""}{match.group(5)}',
         content,
     )
-    content = content.replace(
-        '<h1 id="page-title">Heterogeneous Silicon Cockpit</h1>',
+    content = re.sub(
+        r'<h1 id="page-title">[^<]*</h1>',
         f'<h1 id="page-title">{titles[active_tab]}</h1>',
+        content,
+        count=1,
     )
     return HTMLResponse(content=content, headers={"Cache-Control": "no-store"})
 
@@ -497,3 +501,36 @@ async def test_embeddings(payload: EmbeddingTestRequest, request: Request) -> di
         raise hidden_error("embedding test failed", e.__cause__, "Embedding test failed", model=payload.model) from e.__cause__
     except Exception as e:
         raise hidden_error("embedding test failed", e, "Embedding test failed", model=payload.model) from e
+
+
+@router.post("/api/models/unload")
+async def unload_all_models(request: Request) -> dict[str, Any]:
+    """Unload all cached LLM, embedding, and vision engines to reclaim VRAM and RAM.
+
+    Args:
+        request: FastAPI HTTP request holding application state.
+
+    Returns:
+        Dictionary summarizing the count of unloaded engines.
+    """
+    import gc
+
+    manager = getattr(request.app.state, "model_manager", None)
+    unloaded = 0
+    if manager is not None:
+        lock = getattr(manager, "_lock", None)
+        if lock is not None:
+            with lock:
+                for cache_attr in ("_cache", "_embedding_cache", "_vision_cache"):
+                    cache = getattr(manager, cache_attr, None)
+                    if cache is not None:
+                        while cache:
+                            _, eng = cache.popitem()
+                            try:
+                                if hasattr(eng, "unload"):
+                                    eng.unload()
+                            except Exception as exc:  # noqa: BLE001
+                                logger.debug(f"Unload error ignored: {exc}")
+                            unloaded += 1
+    gc.collect()
+    return {"status": "ok", "unloaded_count": unloaded}
