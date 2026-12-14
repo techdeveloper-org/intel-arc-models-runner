@@ -100,3 +100,47 @@ def test_grade_shouldFailBrokenPythonAndMissingFunction(harness: Any) -> None:
 
     assert syntax["passed"] is False and "syntax error" in syntax["detail"]
     assert missing["passed"] is False and "no callable" in missing["detail"]
+
+
+def test_transcriptionResult_shouldCarryTheLanguageTheRouteReports() -> None:
+    """The media route reads res.language, so the model must expose it or transcription 500s."""
+    from arc_runner.engine.audio_engine import TranscriptionResult
+
+    result = TranscriptionResult(
+        text="hello",
+        latency_s=0.1,
+        audio_duration_s=1.0,
+        rtf=0.1,
+        throughput_audio_s_per_s=10.0,
+        device_used="GPU",
+        model_name="whisper-base",
+    )
+
+    assert result.language == "auto"
+
+
+def test_vadGate_shouldNotMistakeLeadingSilenceForASilentRecording() -> None:
+    """A clip that opens with a pause is speech: the gate must inspect the loudest window."""
+    import numpy as np
+
+    from arc_runner.engine.audio_engine import AudioEngine, AudioEngineConfig
+
+    engine = AudioEngine(AudioEngineConfig())
+    silence = np.zeros(2048, dtype=np.float32)  # 128 ms of leading silence, as a TTS clip has
+    tone = (0.2 * np.sin(2.0 * np.pi * 220.0 * np.arange(8000) / 16000.0)).astype(np.float32)
+    speech_after_pause = np.concatenate([silence, tone])
+
+    assert engine._is_silence_or_noise(speech_after_pause) is False
+
+
+def test_vadGate_shouldStillRejectDigitalSilenceAndTinyNoise() -> None:
+    """The gate keeps its purpose: all-zero audio and inaudible noise are skipped."""
+    import numpy as np
+
+    from arc_runner.engine.audio_engine import AudioEngine, AudioEngineConfig
+
+    engine = AudioEngine(AudioEngineConfig())
+
+    assert engine._is_silence_or_noise(np.zeros(4800, dtype=np.float32)) is True
+    tiny_noise = (np.random.default_rng(7).standard_normal(4800) * 1e-6).astype(np.float32)
+    assert engine._is_silence_or_noise(tiny_noise) is True

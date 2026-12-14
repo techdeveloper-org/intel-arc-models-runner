@@ -77,6 +77,7 @@ class TranscriptionResult(BaseModel):
     device_used: str = Field(description="Physical silicon device executed on ('GPU', 'NPU', 'CPU').")
     model_name: str = Field(description="Identifier slug of the loaded ASR model.")
     compression_ratio: float = Field(default=1.0, description="Computed text Kolmogorov LZ77 compression ratio.")
+    language: str = Field(default="auto", description="Language the decode was conditioned on; 'auto' when the request left it to the model.")
 
 
 class SynthesisResult(BaseModel):
@@ -255,6 +256,7 @@ class AudioEngine:
                 throughput_audio_s_per_s=round(duration_s / 0.001, 2),
                 device_used=self._device,
                 model_name=self._model_path.name if self._model_path else "whisper",
+                language=(language or "auto") if language else "auto",
                 compression_ratio=1.0,
             )
 
@@ -321,6 +323,7 @@ class AudioEngine:
                 throughput_audio_s_per_s=throughput,
                 device_used=self._device,
                 model_name=self._model_path.name if self._model_path else "whisper",
+                language=(language or "auto") if language else "auto",
                 compression_ratio=round(comp_ratio, 2),
             )
         except Exception as exc:
@@ -502,6 +505,28 @@ class AudioEngine:
 
         raise InvalidAudioFormatError(f"Unsupported audio type: {type(audio)}")
 
+    def _loudest_window(self, samples: np.ndarray, size: int) -> np.ndarray:
+        """Return the highest-energy window of a signal.
+
+        The silence gate used to analyse the first 512 samples, which is exactly where a
+        synthesised or recorded clip puts its leading pause, so real speech that opened with a
+        breath was classified as silence and decoded to an empty string. The loudest window makes
+        the decision independent of where the speech starts.
+
+        Args:
+            samples: Float32 normalised audio samples.
+            size: Window length in samples.
+
+        Returns:
+            np.ndarray: The window with the greatest mean square energy.
+        """
+        if len(samples) <= size:
+            return samples
+        usable = (len(samples) // size) * size
+        frames = samples[:usable].reshape(-1, size)
+        energies = np.mean(frames ** 2, axis=1)
+        return frames[int(np.argmax(energies))]
+
     def _is_silence_or_noise(self, samples: np.ndarray) -> bool:
         """Determine whether audio is pure acoustic silence or low-energy noise (Proof M69).
 
@@ -524,7 +549,7 @@ class AudioEngine:
         if n_fft < 32:
             return False
 
-        windowed = samples[:n_fft] * np.hanning(n_fft)
+        windowed = self._loudest_window(samples, n_fft) * np.hanning(n_fft)
         fft_vals = np.abs(np.fft.rfft(windowed)) ** 2
         sum_fft = np.sum(fft_vals)
         if sum_fft < 1e-12:

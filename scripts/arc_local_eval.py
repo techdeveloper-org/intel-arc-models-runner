@@ -350,16 +350,17 @@ def probe_embeddings(model: str) -> Dict[str, Any]:
         Dict[str, Any]: Vector size, latency and similarity for a related/unrelated pair.
     """
     texts = ["the graphics driver exposed one Arc GPU", "one Arc GPU was reported by the graphics driver", "bananas are yellow fruit"]
+    vectors = []
     started = time.perf_counter()
-    response = call("/api/embeddings", {"model": model, "input": texts}, timeout=600)
+    for text in texts:
+        response = call("/api/embeddings", {"model": model, "prompt": text}, timeout=600)
+        if "_error" in response:
+            return {"model": model, "modality": "embeddings", "blocked": response["_error"]}
+        vector = response.get("embedding") or (response.get("data") or [{}])[0].get("embedding")
+        if not vector:
+            return {"model": model, "modality": "embeddings", "blocked": "no vector returned"}
+        vectors.append(vector)
     wall = time.perf_counter() - started
-    if "_error" in response:
-        return {"model": model, "modality": "embeddings", "blocked": response["_error"]}
-    vectors = response.get("embeddings") or response.get("data") or []
-    if vectors and isinstance(vectors[0], dict):
-        vectors = [item.get("embedding") for item in vectors]
-    if not vectors or not vectors[0]:
-        return {"model": model, "modality": "embeddings", "blocked": "no vectors returned"}
 
     def cosine(a: List[float], b: List[float]) -> float:
         dot = sum(x * y for x, y in zip(a, b))
@@ -381,8 +382,38 @@ def probe_embeddings(model: str) -> Dict[str, Any]:
     }
 
 
+def _post_binary(path: str, payload: Dict[str, Any], timeout: int = 900) -> Dict[str, Any]:
+    """POST a JSON payload and accept either JSON or raw audio bytes.
+
+    Args:
+        path: Route such as "/api/audio/tts".
+        payload: JSON body.
+        timeout: Socket timeout in seconds.
+
+    Returns:
+        Dict[str, Any]: {"body": bytes, "json": dict | None, "status": int}.
+    """
+    request = urllib.request.Request(
+        BASE + path,
+        method="POST",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read()
+            parsed = None
+            if "json" in (response.headers.get("content-type") or ""):
+                parsed = json.loads(body)
+            return {"body": body, "json": parsed, "status": response.status}
+    except urllib.error.HTTPError as exc:
+        return {"body": exc.read(400), "json": None, "status": exc.code}
+    except Exception as exc:  # noqa: BLE001 - the failure is the observation
+        return {"body": b"", "json": None, "status": 0, "error": f"{type(exc).__name__}: {exc}"}
+
+
 def probe_speech_roundtrip(tts_model: str, stt_model: str, out_dir: Path) -> Dict[str, Any]:
-    """Synthesize a known sentence, transcribe it, and score word overlap.
+    """Synthesize a known sentence, transcribe it, and score word recall.
 
     Args:
         tts_model: Text-to-speech model name.
@@ -390,24 +421,26 @@ def probe_speech_roundtrip(tts_model: str, stt_model: str, out_dir: Path) -> Dic
         out_dir: Directory for the intermediate WAV.
 
     Returns:
-        Dict[str, Any]: Latency, transcript and word overlap for each stage.
+        Dict[str, Any]: Latency, transcript and word recall for each stage.
     """
     sentence = "the quick brown fox jumps over the lazy dog"
     out_dir.mkdir(parents=True, exist_ok=True)
     wav = out_dir / "roundtrip.wav"
     tts_started = time.perf_counter()
-    tts = call("/api/audio/tts", {"model": tts_model, "text": sentence, "voice": "af_heart", "output_path": str(wav)}, timeout=900)
+    tts = _post_binary("/api/audio/tts", {"prompt": sentence, "model_id": tts_model, "voice": "af_heart"})
     tts_s = time.perf_counter() - tts_started
-    if "_error" in tts:
-        return {"modality": "speech", "blocked": f"tts: {tts['_error']}"}
+    if tts["json"] and (tts["json"].get("output_file") or tts["json"].get("output_path")):
+        wav = Path(tts["json"]["output_file"] if tts["json"].get("output_file") else tts["json"]["output_path"])
+    elif len(tts["body"]) > 1000:
+        wav.write_bytes(tts["body"])
     if not wav.exists() or wav.stat().st_size < 1000:
-        return {"modality": "speech", "blocked": "tts produced no wav"}
+        return {"modality": "speech", "blocked": f"tts status={tts['status']} body_len={len(tts['body'])}"}
 
     stt_started = time.perf_counter()
-    stt = call("/api/audio/transcribe", {"model": stt_model, "audio_path": str(wav)}, timeout=900)
+    stt = call("/api/audio/transcribe", {"model_id": stt_model, "audio_path": str(wav)}, timeout=900)
     stt_s = time.perf_counter() - stt_started
     if "_error" in stt:
-        return {"modality": "speech", "blocked": f"stt: {stt['_error']}", "tts_s": round(tts_s, 3)}
+        return {"modality": "speech", "blocked": f"stt: {stt['_error']}", "tts_s": round(tts_s, 3), "wav_bytes": wav.stat().st_size}
     transcript = str(stt.get("text") or stt.get("transcription") or "")
     expected_words = sentence.split()
     got_words = transcript.lower().replace(",", "").replace(".", "").split()
@@ -416,6 +449,7 @@ def probe_speech_roundtrip(tts_model: str, stt_model: str, out_dir: Path) -> Dic
         "modality": "speech",
         "tts_s": round(tts_s, 3),
         "stt_s": round(stt_s, 3),
+        "wav_bytes": wav.stat().st_size,
         "transcript": transcript[:160],
         "word_recall": round(hit / len(expected_words), 3),
         "passed": hit / len(expected_words) >= 0.8,

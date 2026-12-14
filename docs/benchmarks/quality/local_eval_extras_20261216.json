@@ -1,0 +1,31 @@
+{
+  "schema": "local_eval_extras.v1",
+  "generated_at": "2026-12-14T15:15:30.627939+00:00",
+  "method": "measured through the running server on the Intel Core Ultra 5 125H (Arc iGPU); embeddings = three texts embedded one by one; speech = kokoro-82m synthesises a known sentence and whisper-base transcribes it, scored by word recall",
+  "embeddings": {
+    "model": "all-minilm-l6-v2",
+    "device": "GPU (NPU compile failed, see npu_note)",
+    "dim": 384,
+    "vectors": 3,
+    "latency_s_3_texts": 20.68,
+    "cos_related": 0.871,
+    "cos_unrelated": 0.119,
+    "separates_related_from_unrelated": true
+  },
+  "npu_note": "OpenVINO NPU compile for the embedding model fails on this driver/build: 'vpux-compiler Failed Pass OneShotBufferizeVPU2VPUIP'; the route logs the fallback and runs on the GPU instead of failing.",
+  "speech_roundtrip": {
+    "tts_model": "kokoro-82m",
+    "stt_model": "whisper-base",
+    "tts_s": 14.61,
+    "stt_s": 3.445,
+    "wav_bytes": 157244,
+    "sentence": "the quick brown fox jumps over the lazy dog",
+    "transcript": "The quick brown fox jumps over the lazy dog.",
+    "word_recall": 1.0,
+    "passed": true
+  },
+  "defects_found_and_fixed": [
+    "routes_media read res.language, which TranscriptionResult did not define: /api/audio/transcribe answered HTTP 500 for every request",
+    "the silence gate analysed only the first 512 samples, so a clip with a leading pause decoded to an empty transcript with HTTP 200"
+  ]
+}

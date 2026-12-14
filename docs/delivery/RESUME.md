@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.31.0
+version: 1.32.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-16
@@ -219,6 +219,29 @@ Model storage: `D:i-modelsrc-runner` (12 GB) and `D:i-modelsrc-runner-cache`
 driven by `ARC_RUNNER_MODELS_DIR` and `ARC_CACHE_DIR`, both documented in the README. `C:` regained
 about 13 GB.
 
+## Session 2026-12-16 (CLI, part 2) — issue #100: multimodal features measured, STT broken twice
+
+Speech-to-text was broken for every request, and neither cause was the model:
+
+1. `routes_media.py` read `res.language`; `TranscriptionResult` had no such field, so every
+   `/api/audio/transcribe` call raised `AttributeError` and answered HTTP 500. A `language` field
+   now carries the language the decode was conditioned on (`auto` otherwise).
+2. `AudioEngine._is_silence_or_noise` measured spectral entropy on `samples[:512]` only. A TTS clip
+   opens with a leading pause, that window was all zeros, `sum(|FFT|2) == 0.0`, so the entire
+   recording was gated as silence: HTTP 200 with `text: ""`. The gate now inspects the loudest
+   window (`_loudest_window`); digital silence and inaudible noise still gate.
+
+Proven through the server on the Arc iGPU: kokoro-82m synthesises the sentence in 14.61 s to a
+157,244-byte WAV, whisper-base transcribes it in 3.45 s, transcript "The quick brown fox jumps over
+the lazy dog." with **word recall 1.0**. Embeddings (all-MiniLM-L6-v2): 384 dims,
+cos(related) 0.871 vs cos(unrelated) 0.119, 20.68 s for three texts.
+
+Reported, not fixed: the embedding model does not compile for the NPU on this driver/build
+(`vpux-compiler Failed Pass OneShotBufferizeVPU2VPUIP`); the route logs the fallback and runs on the
+GPU, so the README's "embeddings, including on the NPU" is not true here yet.
+
+Result file: `docs/benchmarks/quality/local_eval_extras_20261216.json`.
+
 ## Release 0.2.7 documentation (2026-11-07)
 
 Local commits 411cde5, e4152c2, 4c492c2, 1fedcca, 96653c1, b2cc880 (issues #67, #68, #69) are recorded in `stages/NPU-0.2.7/STAGE.md` and the CHANGELOG `[0.2.7]` entry. Not done: quality of requantised models is unmeasured, NPU compile has not been run, Parameter and Result bounds are not done, the mutation campaign has not been run. Version files are bumped separately by the maintainer.
@@ -352,3 +375,4 @@ python scripts/validate_bench_json.py
 | 1.29.0 | 2026-12-15 | CLI session | Session 2026-12-15: issue #97 backend verification (GPU memory now measured in /api/devices, unique OpenAPI operation ids; live sweep of 45 operations, hostile GGUF/traversal probes, serial-worker FIFO) | record the two defects fixed and the backend evidence gathered | pending |
 | 1.30.0 | 2026-12-15 | CLI session | Session 2026-12-15 part 2: issue #98 permanent API contract guards (auth, malformed bodies, path/traceback leaks) plus the api-contract-pipeline AC.5 gates (C_api=1.000) and two debt ratchets | turn the one-off backend sweep into a regression gate | pending |
 | 1.31.0 | 2026-12-16 | CLI session | Session 2026-12-16: issue #99 model-agnostic chat rendering (each model's own template), local eval harness + 22 tests, measured speed/quality for llama-3.2-3b, phi-3.5-mini, qwen-2.5-coder-3b and qwen3-1.7b on Arc GPU, model store moved to D: | prove the framework works for more than one model family with numbers instead of claims | pending |
+| 1.32.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 2: issue #100 transcription 500 (missing language field) and empty transcripts (silence gate read only the first 512 samples); speech round trip now word_recall 1.0; embeddings measured; NPU embedding compile failure reported | turn README multimodal claims into measured results | pending |
