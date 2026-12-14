@@ -283,3 +283,23 @@ def test_undocumentedErrorResponseDebt_shouldNotIncrease(keyed_client: TestClien
     )
 
     assert len(undocumented) <= UNDOCUMENTED_ERROR_CEILING, f"{len(undocumented)} operation(s) document no 4xx/5xx, ceiling {UNDOCUMENTED_ERROR_CEILING}: {undocumented}"
+
+
+def test_modelAliases_shouldMapAClientNameOntoALocalModel(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Claude Code sends its own model names, so the runner must answer to them via an alias."""
+    from arc_runner.server.model_manager import MODEL_ALIASES_ENV, resolve_model_alias
+
+    monkeypatch.setenv(MODEL_ALIASES_ENV, "claude-sonnet-4-5=qwen3-4b, claude-3-5-haiku=qwen3-0.6b-int4-ov")
+
+    assert resolve_model_alias("claude-sonnet-4-5") == "qwen3-4b"
+    assert resolve_model_alias("claude-3-5-haiku") == "qwen3-0.6b-int4-ov"
+    assert resolve_model_alias("qwen3-4b") == "qwen3-4b"
+
+
+def test_modelAliases_shouldBeIgnored_whenTheVariableIsUnset(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without the variable every name passes through untouched."""
+    from arc_runner.server.model_manager import MODEL_ALIASES_ENV, resolve_model_alias
+
+    monkeypatch.delenv(MODEL_ALIASES_ENV, raising=False)
+
+    assert resolve_model_alias("claude-sonnet-4-5") == "claude-sonnet-4-5"

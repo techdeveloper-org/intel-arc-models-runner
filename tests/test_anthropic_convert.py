@@ -315,7 +315,6 @@ def test_parse_tool_calls_keeps_text_before_between_and_after() -> None:
 @pytest.mark.parametrize("text", [
     "plain answer with no markup",
     "I would call get_weather with city Pune.",
-    '{"name": "get_weather", "arguments": {"city": "Pune"}}',
     '<tool_call>{"name": "get_weather", "arguments": {"city": "Pune"}}',
     '<tool_call>{"name": "get_weather", "arguments": {"city": "Pu',
     '<tool_call>{"name": "get_weather", "arguments": {"city": "Pune"}}</tool_call><tool_call>{"name": "get_weather", "argum',
@@ -334,7 +333,7 @@ def test_parse_tool_calls_keeps_text_before_between_and_after() -> None:
     '</tool_call><tool_call>',
 ])
 def test_parse_tool_calls_invalid_or_prose_returns_none(text: str) -> None:
-    """Anything that is not exactly the documented format is plain text; no call is invented."""
+    """A malformed tag block is plain text; no call is invented from it."""
     assert parse_tool_calls(text, NAMES) is None
 
 
@@ -448,3 +447,87 @@ def test_parse_tool_calls_strips_think_block_before_tool_call() -> None:
     assert [s.kind for s in segments] == ["tool_use"]
     assert segments[0].name == "get_weather"
 
+
+
+_FENCED_CALL = '```json\n{"name": "Write", "arguments": {"path": "a.py", "content": "x = 1"}}\n```'
+
+
+WRITE_NAMES = {"Write"}
+
+
+def test_parse_tool_calls_shouldAcceptAFencedJsonCall() -> None:
+    """Smaller models answer with a fenced JSON object; refusing it loses the work entirely."""
+    segments = parse_tool_calls(_FENCED_CALL, WRITE_NAMES)
+
+    assert segments is not None and len(segments) == 1
+    assert segments[0].kind == "tool_use"
+    assert segments[0].name == "Write"
+    assert segments[0].input == {"path": "a.py", "content": "x = 1"}
+
+
+def test_parse_tool_calls_shouldAcceptABareJsonCall() -> None:
+    """The same call without a fence is equally valid."""
+    segments = parse_tool_calls('{"name": "Write", "arguments": {"path": "a.py"}}', WRITE_NAMES)
+
+    assert segments is not None and segments[0].name == "Write"
+
+
+def test_parse_tool_calls_shouldKeepProseBeforeAFencedJsonCall() -> None:
+    """Prose the model wrote first stays text; only the call becomes a tool_use block."""
+    segments = parse_tool_calls(f"Writing the file now.\n{_FENCED_CALL}", WRITE_NAMES)
+
+    assert segments is not None and [seg.kind for seg in segments] == ["text", "tool_use"]
+
+
+def test_parse_tool_calls_shouldRefuseAJsonCallForAnUndeclaredTool() -> None:
+    """A name the request never declared is plain text, not an invented tool."""
+    assert parse_tool_calls('{"name": "Shell", "arguments": {"cmd": "ls"}}', WRITE_NAMES) is None
+
+
+def test_parse_tool_calls_shouldRefuseJsonThatMerelyLooksLikeACall() -> None:
+    """A JSON object with the wrong shape must not be promoted to a tool call."""
+    assert parse_tool_calls('{"name": "Write", "args": {}}', WRITE_NAMES) is None
+
+
+def test_stream_segmenter_shouldHoldAFencedJsonCallPrefix() -> None:
+    """A streamed fenced JSON call is withheld like a <tool_call> block and parsed when it closes."""
+    seg = StreamSegmenter(enabled=True)
+    safe = seg.feed('```json' + chr(10) + '{"name": "Write", "arguments": {"path": "a.py"}}')
+    safe += seg.feed(chr(10) + '```')
+    flushed, tail = seg.finish()
+
+    segments = parse_tool_calls(tail + flushed, WRITE_NAMES)
+    assert "path" not in safe
+    assert segments is not None and segments[0].name == "Write"
+
+
+def test_parse_tool_calls_shouldAcceptAPrettyPrintedJsonCall() -> None:
+    """Models pretty-print: a newline between the brace and "name" must not hide the call."""
+    text = '```json\n{\n  "name": "Write",\n  "arguments": {\n    "path": "a.py"\n  }\n}\n```'
+
+    segments = parse_tool_calls(text, WRITE_NAMES)
+
+    assert segments is not None and segments[0].name == "Write"
+    assert segments[0].input == {"path": "a.py"}
+
+
+def test_stream_segmenter_shouldHoldAPrettyPrintedJsonCall() -> None:
+    """The same pretty-printed call streamed in small chunks must reach finish() as a held tail."""
+    text = '```json\n{\n  "name": "Write",\n  "arguments": {"path": "a.py"}\n}\n```'
+    for size in (1, 3, 7):
+        seg = StreamSegmenter(enabled=True)
+        safe = "".join(seg.feed(text[i:i + size]) for i in range(0, len(text), size))
+        flushed, tail = seg.finish()
+
+        segments = parse_tool_calls(tail + flushed, WRITE_NAMES)
+        assert segments is not None and segments[0].name == "Write", f"chunk {size}: safe={safe!r} tail={tail!r}"
+
+
+def test_parse_tool_calls_shouldAcceptJsonWithRawNewlinesInAString() -> None:
+    """Models paste multi-line file content into a JSON string unescaped; refusing it loses the write."""
+    newline = chr(10)
+    text = '{"name": "Write", "arguments": {"file_path": "stats.py", "content": "def mean(v):' + newline
+    text += '    return sum(v) / len(v)"}}'
+    segments = parse_tool_calls(text, WRITE_NAMES)
+    assert segments is not None and segments[0].name == "Write"
+    assert segments[0].input["content"] == "def mean(v):" + newline + "    return sum(v) / len(v)"

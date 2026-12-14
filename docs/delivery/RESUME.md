@@ -2,10 +2,10 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.34.0
+version: 1.35.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-16
+updated: 2026-12-15
 authors: [main session]
 reviewers: [user]
 ---
@@ -13,6 +13,45 @@ reviewers: [user]
 # Resume checkpoint
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
+
+## Session 2026-12-15 (CLI) — Claude Code compatibility: tools reach the model, SSE tool calls, launcher settings
+
+Claude Code could not do agentic work against the runner even though `/v1/messages` answered. Four
+defects were found by measuring the real client traffic and fixed red-first:
+
+1. `anthropic_convert.build_prompt` looked for an engine hook `render_chat_with_tools` that no engine
+   implemented, so every tool request fell back to hard-coded ChatML plus a text instruction. A Llama
+   model was therefore fed ChatML it does not know and answered with `<|reserved_special_token|>`
+   garbage. `OpenVINOGenAIEngine.render_chat_with_tools` now renders through
+   `chat_template.render_chat(..., tools=...)`, so each model receives tool schemas in its own
+   template (`tools=` is supported by llama-3.2, qwen-2.5-coder and qwen3 templates; verified on all
+   three tokenizers).
+2. Reasoning models spent 915 s inside a `胚胎/think` block before any tool call. `ARC_THINKING`
+   (default `off` for tool requests) now passes `extra_context={"enable_thinking": false}`, the only
+   lever `openvino_genai.Tokenizer.apply_chat_template` exposes. Measured after the change: 3/3 tool
+   calls, 1-2 s each, short context.
+3. `parse_tool_calls` only understood `<tool_call>` blocks, so a model that answers with a fenced or
+   bare JSON object (` ```json {"name": "Write", ...} ``` `) had its work shown as text. The parser now
+   also reads that shape, tolerates pretty-printed objects, and repairs raw newlines inside JSON
+   strings (qwen-2.5-coder emits file content unescaped). `StreamSegmenter` holds a possible JSON call
+   until the stream ends so the streaming route emits a real `tool_use` block.
+4. Both launchers started `serve --default-model` behind a 30 s health deadline and never told the
+   server which context window to use. They now wait 180 s, export `ARC_CONTEXT_WINDOW` read from the
+   model's `config.json`, export `ARC_MODEL_ALIASES` mapping Claude model ids onto the selected model,
+   print their banner on stderr, and `--dry-run` no longer requires a live server.
+
+Measured facts (Arc iGPU, 2026-12-15): Claude Code's default request is 375 KB / 112 tools (~95k
+tokens); with the launcher's settings it is 116 KB / 2 tools and **22,170 prompt tokens**; one turn
+at that context takes 10 min (≈2 tok/s decode). Streaming `/v1/messages` returns
+`stop_reason: tool_use` with `input_json_delta` carrying `{"file_path": "stats.py", ...}`.
+
+Gates: `pytest -m "not hardware"` 2857 passed / 0 failed / 5 skipped, ruff 0 problems,
+`check_docs_sync.py` 0 problems, `check_delivery_docs.py` 0 problems, `validate_bench_json.py`
+6 files / 0 invalid.
+
+Not done: Claude Code end-to-end file creation on the 3B model (a tool executes, but the model picks
+a `.claude/memory` path that Claude Code refuses); the 22k-prompt turn cost makes a multi-turn agent
+loop impractical on this iGPU.
 
 ## Session 2026-10-31 — qwen-2.5-1.5b + deepseek-r1-1.5b benchmarks published
 
@@ -413,3 +452,4 @@ python scripts/validate_bench_json.py
 | 1.32.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 2: issue #100 transcription 500 (missing language field) and empty transcripts (silence gate read only the first 512 samples); speech round trip now word_recall 1.0; embeddings measured; NPU embedding compile failure reported | turn README multimodal claims into measured results | pending |
 | 1.33.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 3: issue #101 /api/generate now templates (raw:true escapes it), harness gained --route and real device routing, NPU and 4B measured (qwen3-4b 5/5 at 21.63 tok/s; NPU-certified 0.6B 14.87 tok/s 4/5) | prove the completion path and the NPU with numbers | pending |
 | 1.34.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 4: text-to-image measured (LCM DreamShaper, 512x512, 3.97 s pipeline, 40,426 unique colours); semantic quality unverified because the vision check returned 403 | close the last measurable README feature with a result file | pending |
+| 1.35.0 | 2026-12-15 | CLI session | Claude Code session entry, measured request sizes | tools never reached the model; SSE tool calls fixed | pending |

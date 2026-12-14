@@ -363,18 +363,46 @@ Use the launcher scripts in `scripts/` so your saved `claude.ai` login, `~/.clau
 **Windows PowerShell** (auto-starts `arc-runner serve` on GPU and stops it when you exit):
 
 ```powershell
-arc-runner pull qwen-2.5-3b
-.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -StartServer -ProjectDir C:\path\to\your\project
+arc-runner pull qwen-2.5-coder-3b
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-coder-3b -StartServer -ProjectDir C:\path\to\your\project
 ```
 
 **Bash / Linux / macOS:**
 
 ```bash
-arc-runner pull qwen-2.5-3b
-./scripts/run-claude-code.sh --model qwen-2.5-3b --start-server --project /path/to/your/project
+arc-runner pull qwen-2.5-coder-3b
+./scripts/run-claude-code.sh --model qwen-2.5-coder-3b --start-server --project /path/to/your/project
 ```
 
 If you already started `arc-runner serve` in another terminal, omit `-StartServer` / `--start-server`.
+
+### What Claude Code actually sends (measured 2026-12-15)
+
+These numbers decide whether a model can serve Claude Code at all, so they are measured, not estimated:
+
+| Configuration | Request size | Prompt tokens | Tools in request | Result |
+|:---|:--:|:--:|:--:|:---|
+| Claude Code defaults (all built-in tools) | 375 KB | ~95k | 112 | Only a model with a 128k window (llama-3.2-3b) can accept it |
+| Launcher defaults (`--tools Read,Write`) | 116 KB | **22,170** measured | 2 | Fits a 32k window (qwen-2.5-coder-3b) |
+
+The launcher therefore does three things the manual setup does not:
+
+- It passes `--exclude-dynamic-system-prompt-sections --disable-slash-commands --strict-mcp-config`, which is what removes the ~73k tokens that make default Claude Code requests impossible for local models.
+- It exports `ARC_CONTEXT_WINDOW` from the model's own `config.json` (`max_position_embeddings`) and `ARC_MODEL_ALIASES` mapping `claude-sonnet-4-5` / `claude-3-5-haiku-20241022` onto the model you selected, because Claude Code sends Claude model ids.
+- It waits up to 180 s for `serve --default-model` to finish compiling before it launches, and writes its banner to stderr so `--output-format json` output stays parseable.
+
+Override the window with `--context-window <n>` (`-ContextWindow <n>` in PowerShell) when the metadata is missing.
+
+### Measured behaviour on this machine (Arc iGPU, 2026-12-15)
+
+| Check | Result |
+|:---|:---|
+| `POST /v1/messages` with tools, non-stream | `stop_reason: tool_use`, `Write{"path": "hi.py", ...}` in 10.7 s |
+| `POST /v1/messages` with tools, `stream: true` | SSE `content_block_start` (tool_use) + `input_json_delta`, `stop_reason: tool_use` |
+| Tool-call reliability at short context (qwen3-4b) | 3/3 calls, 1–2 s each, with `ARC_THINKING=off` (default for tool requests) |
+| Claude Code turn with the launcher's 22k-token prompt | 10 min per turn (≈2 tok/s decode at that context) |
+
+So the protocol is compatible; the limit is throughput on a shared-memory iGPU at Claude Code's prompt size. Small models (3B class) also sometimes address paths outside the project, which Claude Code then refuses. Use the largest model that fits your memory when you need many turns.
 
 ### Manual Setup (Step-by-Step)
 

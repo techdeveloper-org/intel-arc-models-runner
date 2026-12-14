@@ -22,7 +22,8 @@ param(
     [string]$SettingSources = "project,local",
     [switch]$AllowSlashCommands,
     [string]$McpConfig = "",
-    [int]$StartupTimeoutSeconds = 30,
+    [int]$StartupTimeoutSeconds = 180,
+    [int]$ContextWindow = 0,
     [switch]$StartServer,
     [switch]$DryRun,
     [switch]$Help,
@@ -49,7 +50,8 @@ Options:
   -SettingSources <sources>      Claude setting sources to load (default: project,local)
   -AllowSlashCommands            Include slash command/skill prompts (disabled by default)
   -McpConfig <path>              Optional MCP config JSON; without it no MCP servers are loaded
-  -StartupTimeoutSeconds <n>     Wait timeout for -StartServer health check (default: 30)
+  -StartupTimeoutSeconds <n>     Wait timeout for -StartServer health check (default: 180)
+  -ContextWindow <n>             ARC_CONTEXT_WINDOW for the server (default: read from model metadata)
   -StartServer                   Start arc-runner serve automatically and stop it on exit
   -DryRun                        Validate server and print isolated launch configuration without starting claude
   -Help                          Show this help message
@@ -123,6 +125,23 @@ foreach ($name in $managedEnvNames) {
         $savedEnv[$name] = @{ Exists = $false; Value = $null }
     }
 }
+
+$resolvedContextWindow = $ContextWindow
+if ($resolvedContextWindow -le 0) {
+    $modelsDir = $env:ARC_RUNNER_MODELS_DIR
+    if (-not [string]::IsNullOrWhiteSpace($modelsDir)) {
+        $configPath = Join-Path (Join-Path $modelsDir $Model) "config.json"
+        if (Test-Path -LiteralPath $configPath) {
+            $configText = Get-Content -LiteralPath $configPath -Raw
+            if ($configText -match '"max_position_embeddings"\s*:\s*(\d+)') {
+                $resolvedContextWindow = [int]$Matches[1]
+            }
+        }
+    }
+}
+$resolvedModelAliases = "claude-sonnet-4-5=$Model,claude-3-5-haiku-20241022=$Model,claude-sonnet-4-5-20250929=$Model"
+$env:ARC_CONTEXT_WINDOW = "$resolvedContextWindow"
+$env:ARC_MODEL_ALIASES = "$resolvedModelAliases"
 
 $startedServerProcess = $null
 $tempSettingsPath = $null
@@ -212,7 +231,9 @@ try {
         Write-Output "STRICT_MCP_CONFIG=true"
         Write-Output "MCP_CONFIG=$McpConfig"
         Write-Output "TEMP_SETTINGS=$tempSettingsPath"
-        Write-Output "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true"
+        Write-Output "CONTEXT_WINDOW=$resolvedContextWindow"
+    Write-Output "MODEL_ALIASES=$resolvedModelAliases"
+    Write-Output "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true"
         exit 0
     }
 

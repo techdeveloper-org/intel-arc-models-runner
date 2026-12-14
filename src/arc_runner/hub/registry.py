@@ -482,6 +482,7 @@ class ModelRegistry:
         "ltx-video-int8": CuratedModelInfo(
             alias="ltx-video-int8",
             repo_id="Lightricks/LTX-Video-openvino-int8",
+            fallback_repo_id="rahmanbazarov/LTX-Video-int8-ov",
             parameter_size="2B",
             quantization="INT8 (Symmetric NNCF)",
             family="ltx-video",

@@ -21,6 +21,9 @@ from arc_runner.server.anthropic_schemas import ParsedRequest, ToolSpec, Turn
 TOOL_OPEN = "<tool_call>"
 TOOL_CLOSE = "</tool_call>"
 _CALL_PATTERN = re.compile(re.escape(TOOL_OPEN) + r"(.*?)" + re.escape(TOOL_CLOSE), re.DOTALL)
+_JSON_CALL_PREFIX = '{"name"'
+_JSON_CALL_PATTERN = re.compile(r'\{\s*"name"\s*:')
+_RAW_CONTROL_ESCAPES = {chr(10): chr(92) + 'n', chr(13): chr(92) + 'r', chr(9): chr(92) + 't'}
 _THINK_PATTERN = re.compile(r"<think(?:ing)?\b[^>]*>.*?</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
 
 
@@ -262,6 +265,118 @@ def _load_call(body: str, names: Set[str]) -> Optional[Tuple[str, Dict[str, Any]
     return name, arguments
 
 
+def _escape_raw_control_chars(text: str) -> str:
+    """Escape newlines and tabs that appear inside JSON string literals.
+
+    Models paste multi-line file content into a JSON string without escaping it, which is not valid
+    JSON. Repairing the control characters keeps such a call usable instead of showing the user a
+    code block that was meant to be a tool call.
+
+    Args:
+        text: Candidate JSON text.
+
+    Returns:
+        str: The same text with raw control characters inside strings escaped.
+    """
+    out: List[str] = []
+    in_string = False
+    escaped = False
+    for character in text:
+        if not in_string:
+            if character == chr(34):
+                in_string = True
+            out.append(character)
+            continue
+        if escaped:
+            out.append(character)
+            escaped = False
+            continue
+        if character == chr(92):
+            out.append(character)
+            escaped = True
+            continue
+        if character == chr(34):
+            in_string = False
+            out.append(character)
+            continue
+        if character in _RAW_CONTROL_ESCAPES:
+            out.append(_RAW_CONTROL_ESCAPES[character])
+            continue
+        out.append(character)
+    return "".join(out)
+
+
+def _json_call_segments(text: str, names: Set[str]) -> Optional[List[Segment]]:
+    """Read at most one bare or fenced JSON tool call out of the output.
+
+    Smaller and instruction-tuned models often answer with the call object itself
+    (``{"name": ..., "arguments": {...}}``) instead of the tag the prompt asks for. Accepting that
+    shape keeps such an answer from being shown to the user as an unusable code block.
+
+    Args:
+        text: Complete model output with any thought block already removed.
+        names: Names of the tools declared in the request.
+
+    Returns:
+        Optional[List[Segment]]: Text and tool_use segments in order, or None when the output holds
+            no complete, well-shaped call for a declared tool.
+    """
+    decoder = json.JSONDecoder()
+    index = 0
+    while True:
+        brace = text.find("{", index)
+        if brace < 0:
+            return None
+        candidate = text[brace:].rstrip()
+        while candidate.endswith("```"):
+            candidate = candidate[:-3].rstrip()
+        try:
+            data, end = decoder.raw_decode(_escape_raw_control_chars(candidate))
+        except (ValueError, RecursionError, OverflowError):
+            index = brace + 1
+            continue
+        call = _load_call(json.dumps(data, ensure_ascii=False), names) if isinstance(data, dict) else None
+        if call is None:
+            index = brace + 1
+            continue
+        if candidate[end:].strip().strip("`").strip():
+            return None
+        segments: List[Segment] = []
+        before = re.sub(r"```[A-Za-z]*\s*$", "", text[:brace])
+        if before.strip():
+            segments.append(Segment(kind="text", text=before))
+        segments.append(Segment(kind="tool_use", name=call[0], input=call[1]))
+        return segments
+
+
+def _open_json_call_index(buffer: str) -> int:
+    """Return the start of a JSON tool call in text about to be emitted, or -1.
+
+    Models pretty-print their calls, so the brace and ``"name"`` may be separated by whitespace;
+    the call is held back until the stream ends because nothing in the stream says whether more
+    text follows the closing brace.
+
+    Args:
+        buffer: Text that is about to be emitted.
+
+    Returns:
+        int: Index of the opening brace of a possible call (or of a partial such prefix at the
+            end), else -1.
+    """
+    match = _JSON_CALL_PATTERN.search(buffer)
+    if match:
+        return match.start()
+    last = buffer.rfind("{")
+    if last < 0 or buffer.find("}", last) >= 0:
+        return -1
+    remainder = buffer[last + 1 :].strip()
+    if not remainder:
+        return last
+    if len(remainder) < len(_JSON_CALL_PREFIX) and _JSON_CALL_PREFIX[1:].startswith(remainder):
+        return last
+    return -1
+
+
 def parse_tool_calls(text: str, tool_names: Set[str]) -> Optional[List[Segment]]:
     """Split model output into text and tool-call segments, or report that it holds no valid call.
 
@@ -273,9 +388,11 @@ def parse_tool_calls(text: str, tool_names: Set[str]) -> Optional[List[Segment]]
         Optional[List[Segment]]: Segments in order, or None when the output must be treated as plain text
         (no tools declared, no tag, an unclosed or malformed block, an unknown tool, non-object arguments).
     """
-    if not tool_names or TOOL_OPEN not in text:
+    if not tool_names:
         return None
     text = strip_think(text)
+    if TOOL_OPEN not in text:
+        return _json_call_segments(text, tool_names)
     matches = list(_CALL_PATTERN.finditer(text))
     if not matches or text.count(TOOL_OPEN) != len(matches):
         return None
@@ -309,6 +426,7 @@ class StreamSegmenter:
         self._pending = ""
         self._tail = ""
         self._in_call = False
+        self._in_json_call = False
 
     def feed(self, chunk: str) -> str:
         """Accept one chunk of model text.
@@ -321,6 +439,28 @@ class StreamSegmenter:
         """
         if not self._enabled:
             return chunk
+        if self._in_json_call:
+            self._tail += chunk
+            return ""
+        emitted = self._feed_tag(chunk)
+        hold = _open_json_call_index(emitted + self._pending)
+        if hold < 0:
+            return emitted
+        combined = emitted + self._pending
+        self._pending = ""
+        self._in_json_call = True
+        self._tail += combined[hold:]
+        return combined[:hold]
+
+    def _feed_tag(self, chunk: str) -> str:
+        """Hold back a partial tool tag at the end of the stream.
+
+        Args:
+            chunk: Newly decoded text.
+
+        Returns:
+            str: Text that can be emitted immediately.
+        """
         if self._in_call:
             self._tail += chunk
             return ""

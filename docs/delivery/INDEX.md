@@ -2,10 +2,10 @@
 doc_id: DOC-INDEX
 title: Delivery document index
 stage: all
-version: 1.50.0
+version: 1.51.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-16
+updated: 2026-12-15
 authors: [main session, CLI session, Gemini 3.8 Flash]
 reviewers: [user]
 ---
@@ -17,7 +17,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | doc_id | Title | Version | Status | Stage | Path |
 |:--|:--|:--|:--|:--|:--|
 | DOC-DECISION-LOG | Decision log | 1.20.0 | draft | all | DECISION_LOG.md |
-| DOC-RESUME | Resume checkpoint | 1.34.0 | draft | all | RESUME.md |
+| DOC-RESUME | Resume checkpoint | 1.35.0 | draft | all | RESUME.md |
 | DOC-TRACEABILITY | Finding to requirement to code to test traceability | 1.8.0 | draft | all | TRACEABILITY.md |
 | DOC-SA-STAGE | Slice S-A - remove fabricated values | 1.0.0 | draft | S-A | stages/S-A-honesty/STAGE.md |
 | DOC-SB-STAGE | Slice S-B - native memory safety | 1.0.0 | draft | S-B | stages/S-B-memory-safety/STAGE.md |
@@ -45,7 +45,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | DOC-R09-REVIEW | R09 - Level Zero / Sysman / OpenVINO device handling: second opinion | 1.0.0 | draft | S-G | reviews/R09_gpu_driver_second_opinion.md |
 | DOC-R10-REVIEW | R10 Release-readiness review for v0.2.0 (nothing tagged, published or pushed) | 1.0.0 | draft | S-G | reviews/R10_release_readiness.md |
 | DOC-R07-REVIEW | R07 Faithfulness audit of repository claims | 1.0.0 | draft | S-G | reviews/R07_faithfulness_audit.md |
-| DOC-INDEX | Delivery document index | 1.50.0 | draft | all | INDEX.md |
+| DOC-INDEX | Delivery document index | 1.51.0 | draft | all | INDEX.md |
 
 ## Revision history
 | Version | Date | Author | What changed | Why | Commit |
@@ -101,3 +101,4 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | 1.48.0 | 2026-12-16 | CLI session | Update DOC-RESUME to v1.32.0 | session 2026-12-16 part 2: issue #100 audio fixes and measured multimodal results | pending |
 | 1.49.0 | 2026-12-16 | CLI session | Update DOC-RESUME to v1.33.0 | session 2026-12-16 part 3: issue #101 generate parity, NPU and 4B measurements | pending |
 | 1.50.0 | 2026-12-16 | CLI session | Update DOC-RESUME to v1.34.0 | session 2026-12-16 part 4: text-to-image result file | pending |
+| 1.51.0 | 2026-12-15 | CLI session | Update DOC-RESUME to v1.35.0 | session 2026-12-15: Claude Code tool rendering, SSE tool calls, launcher window/alias/timeout fixes | pending |

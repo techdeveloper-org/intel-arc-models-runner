@@ -31,6 +31,30 @@ from arc_runner.engine.vision_engine import VisionEngine
 logger = get_logger("server.model_manager")
 
 
+MODEL_ALIASES_ENV = "ARC_MODEL_ALIASES"
+
+
+def resolve_model_alias(model_id: str) -> str:
+    """Map a client-side model name onto a model that exists locally.
+
+    Anthropic-compatible clients such as Claude Code send their own model names (for example
+    `claude-sonnet-4-5`) and reject anything they do not recognise, so the runner has to answer to
+    those names. The map is read from `ARC_MODEL_ALIASES` as comma-separated `alias=target` pairs.
+
+    Args:
+        model_id: The model name the client sent.
+
+    Returns:
+        str: The locally installed model name to use, or `model_id` unchanged when no alias exists.
+    """
+    raw = os.environ.get(MODEL_ALIASES_ENV, "")
+    for entry in raw.split(","):
+        alias, separator, target = entry.partition("=")
+        if separator and alias.strip() and target.strip() and alias.strip() == model_id:
+            return target.strip()
+    return model_id
+
+
 def _default_model_dir() -> Path:
     """Return the single canonical model storage directory independent of CWD."""
     return ModelPathProvider.ensure_models_dir()
@@ -159,8 +183,9 @@ class ModelManager:
             except ArcRunnerError:
                 logger.warning("Refusing a model directory outside the allowed roots", extra={"path": str(direct_path)})
 
+        aliased = resolve_model_alias(model_id)
         for base_dir in self._model_dirs:
-            for name in (model_id, model_id.split(":")[0]):
+            for name in (aliased, model_id, model_id.split(":")[0]):
                 try:
                     candidate = resolve_inside(base_dir, name)
                 except ArcRunnerError:

@@ -282,3 +282,82 @@ def test_launchers_prewarm_default_model_and_trim_settings() -> None:
     assert "--disable-slash-commands" in sh_text
     assert '"--exclude-dynamic-system-prompt-sections"' in ps_text
     assert "--exclude-dynamic-system-prompt-sections" in sh_text
+
+
+def _dry_run(model: str, *extra: str) -> dict[str, str]:
+    """Run the bash launcher in dry-run mode and parse its KEY=VALUE lines.
+
+    Args:
+        model: Model name to pass to ``--model``.
+        *extra: Additional launcher arguments.
+
+    Returns:
+        dict[str, str]: Parsed dry-run fields.
+    """
+    bash_exe = _find_usable_bash()
+    if bash_exe is None:
+        pytest.skip("Usable bash executable not available")
+    proc = subprocess.run(
+        [str(bash_exe), str(SH_SCRIPT), "--dry-run", "--model", model, "--port", "9", *extra],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    fields: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            fields[key.strip()] = value.strip()
+    return fields
+
+
+def test_bash_launcher_shouldDefaultToAStartupTimeoutThatSurvivesModelPreload() -> None:
+    """``serve --default-model`` compiles before it binds, which takes minutes for INT4 weights."""
+    text = SH_SCRIPT.read_text(encoding="utf-8")
+    assert 'STARTUP_TIMEOUT="30"' not in text
+    assert 'STARTUP_TIMEOUT="180"' in text
+
+
+def test_bash_launcher_shouldExposeAContextWindowToTheServer() -> None:
+    """Claude Code sends ~30k prompt tokens, so the server must be told the model's real window."""
+    fields = _dry_run("qwen3-4b", "--context-window", "40960")
+
+    assert fields.get("CONTEXT_WINDOW") == "40960"
+
+
+def test_bash_launcher_shouldAliasClaudeModelNamesToTheSelectedModel() -> None:
+    """Claude Code sends Claude model ids; the server must map them onto the local model."""
+    fields = _dry_run("qwen3-4b")
+
+    aliases = fields.get("MODEL_ALIASES", "")
+    assert "claude-sonnet-4-5=qwen3-4b" in aliases
+    assert "claude-3-5-haiku-20241022=qwen3-4b" in aliases
+
+
+def test_bash_launcher_shouldKeepStdoutParseable_whenJsonOutputIsRequested() -> None:
+    """A banner on stdout corrupts ``--output-format json`` output for scripts and CI."""
+    bash_exe = _find_usable_bash()
+    if bash_exe is None:
+        pytest.skip("Usable bash executable not available")
+    proc = subprocess.run(
+        [str(bash_exe), str(SH_SCRIPT), "--dry-run", "--model", "qwen3-4b", "--port", "9",
+         "--", "-p", "hi", "--output-format", "json"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert proc.returncode == 0, proc.stderr
+    assert "Launching Claude Code" not in proc.stdout
+
+
+def test_powershell_launcher_shouldExposeContextWindowAndAliases() -> None:
+    """Both launchers must hand the server the model's window and Claude-shaped aliases."""
+    text = PS1_SCRIPT.read_text(encoding="utf-8")
+
+    assert "$resolvedContextWindow = $ContextWindow" in text
+    assert '$env:ARC_CONTEXT_WINDOW = "$resolvedContextWindow"' in text
+    assert "claude-sonnet-4-5=$Model" in text
+    assert "[int]$StartupTimeoutSeconds = 180," in text
+    assert "-Environment @{" not in text, "PS 5.1 has no -Environment parameter"

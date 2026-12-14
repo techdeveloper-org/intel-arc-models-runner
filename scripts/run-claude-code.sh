@@ -16,9 +16,10 @@ EFFORT="low"
 SETTING_SOURCES="project,local"
 ALLOW_SLASH_COMMANDS="false"
 MCP_CONFIG=""
-STARTUP_TIMEOUT="30"
+STARTUP_TIMEOUT="180"
 START_SERVER="false"
 DRY_RUN="false"
+CONTEXT_WINDOW=""
 CLAUDE_ARGS=()
 
 print_usage() {
@@ -38,7 +39,8 @@ Options:
   --setting-sources <list>  Claude setting sources to load (default: project,local)
   --allow-slash-commands    Include slash command/skill prompts (disabled by default)
   --mcp-config <path>       Optional MCP config JSON; without it no MCP servers are loaded
-  --startup-timeout <sec>   Wait timeout for --start-server health check (default: 30)
+  --startup-timeout <sec>   Wait timeout for --start-server health check (default: 180)
+  --context-window <n>      ARC_CONTEXT_WINDOW for the server (default: read from model metadata)
   --start-server            Start arc-runner serve automatically and stop it on exit
   --dry-run                 Validate server and print isolated launch configuration
   -h, --help                Show this help message
@@ -106,6 +108,10 @@ while [[ $# -gt 0 ]]; do
       STARTUP_TIMEOUT="${2:?Missing value for --startup-timeout}"
       shift 2
       ;;
+    --context-window)
+      CONTEXT_WINDOW="${2:?Missing value for --context-window}"
+      shift 2
+      ;;
     --start-server)
       START_SERVER="true"
       shift
@@ -152,6 +158,27 @@ else
   RESOLVED_PROJECT_DIR="$(pwd)"
 fi
 
+resolve_context_window() {
+  if [[ -n "$CONTEXT_WINDOW" ]]; then
+    echo "$CONTEXT_WINDOW"
+    return 0
+  fi
+  local models_dir="${ARC_RUNNER_MODELS_DIR:-}"
+  if [[ -z "$models_dir" ]]; then
+    echo ""
+    return 0
+  fi
+  local config_path="${models_dir}/${MODEL}/config.json"
+  if [[ ! -f "$config_path" ]]; then
+    echo ""
+    return 0
+  fi
+  grep -o '"max_position_embeddings"[[:space:]]*:[[:space:]]*[0-9]*' "$config_path" 2>/dev/null     | grep -o '[0-9]*$' | head -n 1
+}
+
+RESOLVED_CONTEXT_WINDOW="$(resolve_context_window)"
+RESOLVED_MODEL_ALIASES="claude-sonnet-4-5=${MODEL},claude-3-5-haiku-20241022=${MODEL},claude-sonnet-4-5-20250929=${MODEL}"
+
 SERVER_PID=""
 TEMP_SETTINGS=""
 
@@ -178,7 +205,7 @@ check_health() {
   return 1
 }
 
-if ! check_health; then
+if [[ "$DRY_RUN" != "true" ]] && ! check_health; then
   if [[ "$START_SERVER" != "true" ]]; then
     echo "Error: arc-runner server is not reachable at ${RESOLVED_BASE_URL}." >&2
     echo "Start it with 'arc-runner serve' or pass --start-server." >&2
@@ -186,9 +213,9 @@ if ! check_health; then
   fi
 
   if command -v arc-runner >/dev/null 2>&1; then
-    arc-runner serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
+    ARC_CONTEXT_WINDOW="$RESOLVED_CONTEXT_WINDOW" ARC_MODEL_ALIASES="$RESOLVED_MODEL_ALIASES"       arc-runner serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
   elif command -v python3 >/dev/null 2>&1; then
-    python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
+    ARC_CONTEXT_WINDOW="$RESOLVED_CONTEXT_WINDOW" ARC_MODEL_ALIASES="$RESOLVED_MODEL_ALIASES"       python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
   else
     echo "Error: Neither 'arc-runner' nor 'python3' was found in PATH." >&2
     exit 1
@@ -230,6 +257,8 @@ if [[ "$DRY_RUN" == "true" ]]; then
   echo "STRICT_MCP_CONFIG=true"
   echo "MCP_CONFIG=${MCP_CONFIG}"
   echo "TEMP_SETTINGS=${TEMP_SETTINGS}"
+  echo "CONTEXT_WINDOW=${RESOLVED_CONTEXT_WINDOW}"
+  echo "MODEL_ALIASES=${RESOLVED_MODEL_ALIASES}"
   echo "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true"
   exit 0
 fi
@@ -239,12 +268,12 @@ if ! command -v claude >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Launching Claude Code (isolated local session)"
-echo "  Endpoint : ${RESOLVED_BASE_URL}"
-echo "  Model    : ${MODEL} (Haiku: ${RESOLVED_HAIKU_MODEL})"
-echo "  Project  : ${RESOLVED_PROJECT_DIR}"
-echo "  Tools    : ${TOOLS} (effort: ${EFFORT}, MCP servers: disabled unless --mcp-config)"
-echo "  Login    : Existing ~/.claude login/config remains untouched"
+echo "Launching Claude Code (isolated local session)" >&2
+echo "  Endpoint : ${RESOLVED_BASE_URL}" >&2
+echo "  Model    : ${MODEL} (Haiku: ${RESOLVED_HAIKU_MODEL})" >&2
+echo "  Project  : ${RESOLVED_PROJECT_DIR}" >&2
+echo "  Tools    : ${TOOLS} (effort: ${EFFORT}, MCP servers: disabled unless --mcp-config)" >&2
+echo "  Login    : Existing ~/.claude login/config remains untouched" >&2
 
 LAUNCH_ARGS=(--settings "$TEMP_SETTINGS" --model "$MODEL" --strict-mcp-config --tools "$TOOLS" --effort "$EFFORT" --setting-sources "$SETTING_SOURCES" --exclude-dynamic-system-prompt-sections)
 if [[ "$ALLOW_SLASH_COMMANDS" != "true" ]]; then

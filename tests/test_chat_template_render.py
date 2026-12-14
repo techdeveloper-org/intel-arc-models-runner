@@ -149,3 +149,162 @@ def test_ollamaGenerate_shouldSendTheRawPrompt_whenRawIsTrue(tmp_path: Path, mon
 
     assert response.status_code == 200
     assert engine.prompts[-1].strip() == "raw text"
+
+
+class _RecordingTokenizer:
+    """Tokenizer double that records the keyword arguments it receives."""
+
+    def __init__(self, reject_tools: bool = False) -> None:
+        """Store whether the double should refuse the ``tools`` keyword.
+
+        Args:
+            reject_tools: When True, passing ``tools`` raises TypeError like an older runtime.
+        """
+        self.calls: List[Dict[str, Any]] = []
+        self._reject_tools = reject_tools
+
+    def apply_chat_template(self, messages: Any, **kwargs: Any) -> str:
+        """Record the call and return a marker string.
+
+        Args:
+            messages: Chat turns.
+            **kwargs: Keyword arguments forwarded by the renderer.
+
+        Returns:
+            str: A marker identifying whether tools reached the double.
+
+        Raises:
+            TypeError: When ``tools`` is passed and this double refuses it.
+        """
+        self.calls.append(dict(kwargs))
+        if self._reject_tools and "tools" in kwargs:
+            raise TypeError("apply_chat_template() got an unexpected keyword argument 'tools'")
+        return "RENDERED-WITH-TOOLS" if "tools" in kwargs else "RENDERED-PLAIN"
+
+
+def _function_tools() -> List[Dict[str, Any]]:
+    """Return one OpenAI-shaped function tool.
+
+    Returns:
+        List[Dict[str, Any]]: A single ``Write`` tool definition.
+    """
+    return [
+        {
+            "type": "function",
+            "function": {"name": "Write", "description": "write a file", "parameters": {"type": "object", "properties": {}}},
+        }
+    ]
+
+
+def test_render_chat_shouldForwardTools_whenToolsAreGiven(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Tools must reach the model's own template; otherwise the model never learns the schema."""
+    tokenizer = _RecordingTokenizer()
+    monkeypatch.setattr("arc_runner.engine.chat_template._tokenizer_for", lambda _dir: tokenizer)
+
+    rendered = render_chat(tmp_path, _messages(), tools=_function_tools())
+
+    assert rendered == "RENDERED-WITH-TOOLS"
+    assert tokenizer.calls[-1]["tools"] == _function_tools()
+    assert tokenizer.calls[-1]["add_generation_prompt"] is True
+
+
+def test_render_chat_shouldRetryWithoutTools_whenTheRuntimeRejectsTheKeyword(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An older runtime without tool support must still render the turns, not return None."""
+    tokenizer = _RecordingTokenizer(reject_tools=True)
+    monkeypatch.setattr("arc_runner.engine.chat_template._tokenizer_for", lambda _dir: tokenizer)
+
+    rendered = render_chat(tmp_path, _messages(), tools=_function_tools())
+
+    assert rendered == "RENDERED-PLAIN"
+    assert len(tokenizer.calls) == 2
+    assert "tools" not in tokenizer.calls[-1]
+
+
+def test_render_chat_shouldIgnoreAnEmptyToolList(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty tool list is the no-tool case, so the plain template path is used."""
+    tokenizer = _RecordingTokenizer()
+    monkeypatch.setattr("arc_runner.engine.chat_template._tokenizer_for", lambda _dir: tokenizer)
+
+    rendered = render_chat(tmp_path, _messages(), tools=[])
+
+    assert rendered == "RENDERED-PLAIN"
+    assert "tools" not in tokenizer.calls[-1]
+
+
+def test_engine_shouldRenderToolsThroughTheModelTemplate_whenToolsAreGiven(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The engine hook the Anthropic route looks for must exist and pass tools to the template."""
+    from arc_runner.engine.openvino_engine import OpenVINOGenAIEngine
+
+    captured: Dict[str, Any] = {}
+
+    def _fake_render(model_dir: Any, messages: Any, tools: Any = None, thinking: Any = None) -> str:
+        captured.update({"model_dir": model_dir, "messages": messages, "tools": tools, "thinking": thinking})
+        return "ENGINE-RENDERED"
+
+    monkeypatch.setattr("arc_runner.engine.openvino_engine.render_chat", _fake_render)
+    engine = OpenVINOGenAIEngine()
+    engine._model_path = str(MODEL_STORE / "llama-3.2-3b")
+
+    rendered = engine.render_chat_with_tools([{"role": "user", "content": "hi"}], _function_tools())
+
+    assert rendered == "ENGINE-RENDERED"
+    assert captured["tools"] == _function_tools()
+    assert captured["messages"] == [{"role": "user", "content": "hi"}]
+
+
+def test_engine_shouldRenderNothing_whenNoModelIsLoaded() -> None:
+    """Without a loaded model there is no template to read, so the caller keeps its fallback."""
+    from arc_runner.engine.openvino_engine import OpenVINOGenAIEngine
+
+    engine = OpenVINOGenAIEngine()
+
+    assert engine.render_chat_with_tools([{"role": "user", "content": "hi"}], _function_tools()) is None
+
+
+def test_render_chat_shouldDisableThinking_whenAskedForToolCalls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Thinking off must reach the template through ``extra_context``, the only supported lever."""
+    tokenizer = _RecordingTokenizer()
+    monkeypatch.setattr("arc_runner.engine.chat_template._tokenizer_for", lambda _dir: tokenizer)
+
+    render_chat(tmp_path, _messages(), tools=_function_tools(), thinking=False)
+
+    assert tokenizer.calls[-1]["extra_context"] == {"enable_thinking": False}
+
+
+def test_render_chat_shouldLeaveThinkingAlone_whenNotSpecified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Without an explicit request the template's own default is kept."""
+    tokenizer = _RecordingTokenizer()
+    monkeypatch.setattr("arc_runner.engine.chat_template._tokenizer_for", lambda _dir: tokenizer)
+
+    render_chat(tmp_path, _messages(), tools=_function_tools())
+
+    assert tokenizer.calls[-1]["extra_context"] is None
+
+
+def test_thinking_for_tools_shouldDefaultToOff() -> None:
+    """Agent turns answer directly by default, so a tool call does not wait for a thought block."""
+    from arc_runner.engine.chat_template import thinking_for_tools
+
+    assert thinking_for_tools() is False
+
+
+@pytest.mark.parametrize(("value", "expected"), [("on", True), ("auto", None), ("0", False), ("bogus", False)])
+def test_thinking_for_tools_shouldFollowTheEnvironment(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: Any
+) -> None:
+    """Each documented ARC_THINKING value maps to one behaviour."""
+    from arc_runner.engine.chat_template import thinking_for_tools
+
+    monkeypatch.setenv("ARC_THINKING", value)
+
+    assert thinking_for_tools() is expected

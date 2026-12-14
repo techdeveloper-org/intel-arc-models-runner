@@ -38,6 +38,7 @@ from arc_runner.core.exceptions import (
 )
 from arc_runner.core.logging import get_logger
 from arc_runner.engine.base import BaseEngine
+from arc_runner.engine.chat_template import render_chat, thinking_for_tools
 from arc_runner.engine.context_budget import ContextBudgetMixin
 from arc_runner.engine.kv_cache import KVCacheManager
 from arc_runner.engine.lora_manager import LoRAManager
@@ -741,6 +742,25 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
             prompt_tokens=prompt_tokens or 0,
             completion_tokens=generated_count,
         )
+
+    def render_chat_with_tools(self, messages: List[Dict[str, str]], tools: List[Dict[str, Any]]) -> Optional[str]:
+        """Render chat turns with the loaded model's own template, including tool schemas.
+
+        Routes that carry Anthropic or OpenAI function tools call this hook so the schemas reach
+        the model in the format its template defines. When the model ships no template the hook
+        returns None and the caller keeps its text-instruction rendering.
+
+        Args:
+            messages: Chat turns as {"role": str, "content": str} mappings.
+            tools: OpenAI-shaped function tools declared by the request.
+
+        Returns:
+            Optional[str]: Rendered prompt ending with the assistant turn opener, or None when no
+                model is loaded or it has no usable template.
+        """
+        if not self._model_path:
+            return None
+        return render_chat(Path(self._model_path), messages, tools=tools, thinking=thinking_for_tools())
 
     def unload(self) -> None:
         """Release compiled pipeline buffers and free device memory allocations."""
