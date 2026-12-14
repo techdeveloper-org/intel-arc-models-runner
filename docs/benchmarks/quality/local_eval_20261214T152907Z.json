@@ -1,0 +1,200 @@
+{
+  "schema": "local_eval.v1",
+  "generated_at": "2026-12-14T15:29:07.331783+00:00",
+  "method": "measured through the running server; speed from the server's own eval counters; quality auto-graded",
+  "cases": [
+    "arithmetic",
+    "json_exact",
+    "instruction_following",
+    "grounded_extraction",
+    "coding_fib"
+  ],
+  "records": [
+    {
+      "model": "llama-3.2-3b",
+      "device": "GPU",
+      "route": "/api/generate",
+      "load_s_wall": 86.8,
+      "load_duration_ns_reported": 0,
+      "decode": [
+        {
+          "eval_count": 48,
+          "decode_tok_s": 20.13,
+          "prefill_tok_s": 172.07
+        },
+        {
+          "eval_count": 48,
+          "decode_tok_s": 20.34,
+          "prefill_tok_s": 214.63
+        }
+      ],
+      "quality": [
+        {
+          "passed": true,
+          "observed": "391",
+          "detail": "expected 391",
+          "truncated": false,
+          "id": "arithmetic",
+          "wall_s": 0.297,
+          "eval_count": 2,
+          "eval_duration_ns": 61108400,
+          "prompt_eval_count": 53,
+          "prompt_eval_duration_ns": 225360000,
+          "answer": "391",
+          "thinking_stripped": true
+        },
+        {
+          "passed": true,
+          "observed": "{\"city\": \"Paris\", \"country\": \"France\"}",
+          "detail": "expected {\"city\": \"Paris\", \"country\": \"France\"}",
+          "truncated": false,
+          "id": "json_exact",
+          "wall_s": 0.885,
+          "eval_count": 13,
+          "eval_duration_ns": 594547600,
+          "prompt_eval_count": 57,
+          "prompt_eval_duration_ns": 280010000,
+          "answer": "{\"city\": \"Paris\", \"country\": \"France\"}",
+          "thinking_stripped": true
+        },
+        {
+          "passed": true,
+          "observed": "banana",
+          "detail": "expected 'banana'",
+          "truncated": false,
+          "id": "instruction_following",
+          "wall_s": 0.436,
+          "eval_count": 4,
+          "eval_duration_ns": 149081700,
+          "prompt_eval_count": 54,
+          "prompt_eval_duration_ns": 251090000,
+          "answer": "BANANA",
+          "thinking_stripped": true
+        },
+        {
+          "passed": true,
+          "observed": "42",
+          "detail": "expected 42",
+          "truncated": false,
+          "id": "grounded_extraction",
+          "wall_s": 0.361,
+          "eval_count": 2,
+          "eval_duration_ns": 54879100,
+          "prompt_eval_count": 75,
+          "prompt_eval_duration_ns": 294610000,
+          "answer": "42",
+          "thinking_stripped": true
+        },
+        {
+          "passed": true,
+          "observed": "[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]",
+          "detail": "expected [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]",
+          "truncated": false,
+          "id": "coding_fib",
+          "wall_s": 2.159,
+          "eval_count": 36,
+          "eval_duration_ns": 1771814500,
+          "prompt_eval_count": 90,
+          "prompt_eval_duration_ns": 375700000,
+          "answer": "```python\ndef fib(n):\n    if n <= 1:\n        return n\n    else:\n        return fib(n-1) + fib(n-2)\n```",
+          "thinking_stripped": true
+        }
+      ],
+      "quality_passed": 5,
+      "quality_total": 5
+    },
+    {
+      "model": "phi-3.5-mini",
+      "device": "GPU",
+      "route": "/api/generate",
+      "load_s_wall": 42.17,
+      "load_duration_ns_reported": 0,
+      "decode": [
+        {
+          "eval_count": 96,
+          "decode_tok_s": 21.0,
+          "prefill_tok_s": 77.08
+        },
+        {
+          "eval_count": 96,
+          "decode_tok_s": 21.06,
+          "prefill_tok_s": 80.99
+        }
+      ],
+      "quality": [
+        {
+          "passed": true,
+          "observed": "391",
+          "detail": "expected 391",
+          "truncated": false,
+          "id": "arithmetic",
+          "wall_s": 0.455,
+          "eval_count": 6,
+          "eval_duration_ns": 263049000,
+          "prompt_eval_count": 22,
+          "prompt_eval_duration_ns": 179990000,
+          "answer": "391",
+          "thinking_stripped": true
+        },
+        {
+          "passed": false,
+          "observed": "",
+          "detail": "budget spent inside the reasoning block (1024 tokens)",
+          "truncated": true,
+          "id": "json_exact",
+          "wall_s": 50.986,
+          "eval_count": 1024,
+          "eval_duration_ns": 50715078500,
+          "prompt_eval_count": 26,
+          "prompt_eval_duration_ns": 258040000,
+          "answer": "{\"city\": \"Paris\", \"country\": \"France\"} The provided response is a clean, concise representation of the requested information in JSON format. Here'fertilizing your understanding further:\n\n- `\"city\"` ke",
+          "thinking_stripped": true
+        },
+        {
+          "passed": false,
+          "observed": "banana\n\n(note: the task was to reply wit",
+          "detail": "expected 'banana'",
+          "truncated": false,
+          "id": "instruction_following",
+          "wall_s": 3.561,
+          "eval_count": 70,
+          "eval_duration_ns": 3276782400,
+          "prompt_eval_count": 25,
+          "prompt_eval_duration_ns": 252160000,
+          "answer": "Banana\n\n(Note: The task was to reply with \"BANANA\" using only that exact phrase without any additional characters or spaces.) Banana\n\n(Here'dedicatedtofollowingtheinstructionprovidingexactlythetextreq",
+          "thinking_stripped": true
+        },
+        {
+          "passed": true,
+          "observed": "42",
+          "detail": "expected 42",
+          "truncated": false,
+          "id": "grounded_extraction",
+          "wall_s": 0.527,
+          "eval_count": 5,
+          "eval_duration_ns": 222770000,
+          "prompt_eval_count": 45,
+          "prompt_eval_duration_ns": 292430000,
+          "answer": "42",
+          "thinking_stripped": true
+        },
+        {
+          "passed": true,
+          "observed": "[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]",
+          "detail": "expected [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]",
+          "truncated": false,
+          "id": "coding_fib",
+          "wall_s": 15.64,
+          "eval_count": 313,
+          "eval_duration_ns": 15216681800,
+          "prompt_eval_count": 62,
+          "prompt_eval_duration_ns": 396340000,
+          "answer": "```python\ndef fib(n):\n    if n <= 1:\n        return n\n    else:\n        return fib(n-1) + fib(n-2)\n``` Certainded! Here's an optimized version of your `fib` function using memoization to avoid recalcu",
+          "thinking_stripped": true
+        }
+      ],
+      "quality_passed": 3,
+      "quality_total": 5
+    }
+  ]
+}

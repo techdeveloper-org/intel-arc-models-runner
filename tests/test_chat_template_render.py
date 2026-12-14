@@ -111,3 +111,41 @@ def test_harness_module_shouldImport() -> None:
     spec.loader.exec_module(module)
 
     assert callable(module.main)
+
+
+def test_ollamaGenerate_shouldRenderTheModelTemplate_whenRawIsNotRequested(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A plain /api/generate call on an instruct model must reach the engine templated."""
+    from fastapi.testclient import TestClient
+
+    from tests.anthropic_support import MODEL, ScriptedEngine, make_app
+
+    engine = ScriptedEngine()
+    client = TestClient(make_app(tmp_path, engine), base_url="http://localhost")
+    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs: "TEMPLATED-PROMPT")
+
+    response = client.post("/api/generate", json={"model": MODEL, "prompt": "What is 17*23?", "stream": False})
+
+    assert response.status_code == 200
+    assert engine.prompts, "the engine received no prompt"
+    assert engine.prompts[-1].startswith("TEMPLATED-PROMPT")
+
+
+def test_ollamaGenerate_shouldSendTheRawPrompt_whenRawIsTrue(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`options.raw` keeps Ollama's escape hatch: the prompt reaches the engine untouched."""
+    from fastapi.testclient import TestClient
+
+    from tests.anthropic_support import MODEL, ScriptedEngine, make_app
+
+    engine = ScriptedEngine()
+    client = TestClient(make_app(tmp_path, engine), base_url="http://localhost")
+    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs: "TEMPLATED-PROMPT")
+
+    response = client.post(
+        "/api/generate",
+        json={"model": MODEL, "prompt": "raw text", "stream": False, "options": {"raw": True}},
+    )
+
+    assert response.status_code == 200
+    assert engine.prompts[-1].strip() == "raw text"

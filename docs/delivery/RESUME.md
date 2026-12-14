@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.32.0
+version: 1.33.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-16
@@ -242,6 +242,28 @@ GPU, so the README's "embeddings, including on the NPU" is not true here yet.
 
 Result file: `docs/benchmarks/quality/local_eval_extras_20261216.json`.
 
+## Session 2026-12-16 (CLI, part 3) — issue #101: completion path parities, NPU measured
+
+`/api/generate` was the last chat-shaped path sending a bare prompt. It now renders the model's own
+template (`_templated_generate_prompt`) and honours Ollama's `options.raw: true` escape hatch; two
+red-first tests pin both behaviours. The evaluation harness gained `--route chat|generate` and now
+sends `device` inside the request, so a run labelled NPU really runs on the NPU.
+
+Measured on the Arc iGPU through the running server:
+
+| Model | Device | decode tok/s | quality | notes |
+|:--|:--|--:|:--:|:--|
+| llama-3.2-3b | GPU via /api/generate | 20.34 | 5/5 | was 1-3/5 before templating |
+| phi-3.5-mini | GPU via /api/generate | 21.06 | 3/5 | rambles on the JSON case |
+| qwen3-4b | GPU | 21.63 | 5/5 | 84.6 s cold load, 2.2 GB INT4 |
+| qwen3-0.6b-int4-ov-npu-certified | **NPU** | 14.87 | 4/5 | first NPU number in this project |
+| qwen3-0.6b-int4-ov-npu-certified | GPU | 23.76 | 3/5 | same model, GPU |
+| qwen3-0.6b-int4-ov | GPU | 38.58 | 4/5 | fastest decode measured so far |
+| qwen3-0.6b-int4-ov | NPU | blocked | — | `500 Failed to load engine`: only the certified graph loads |
+
+Blocked: `Lightricks/LTX-Video-openvino-int8` answers with the Hugging Face authentication notice, so
+text-to-video has no weights here and remains unmeasured.
+
 ## Release 0.2.7 documentation (2026-11-07)
 
 Local commits 411cde5, e4152c2, 4c492c2, 1fedcca, 96653c1, b2cc880 (issues #67, #68, #69) are recorded in `stages/NPU-0.2.7/STAGE.md` and the CHANGELOG `[0.2.7]` entry. Not done: quality of requantised models is unmeasured, NPU compile has not been run, Parameter and Result bounds are not done, the mutation campaign has not been run. Version files are bumped separately by the maintainer.
@@ -376,3 +398,4 @@ python scripts/validate_bench_json.py
 | 1.30.0 | 2026-12-15 | CLI session | Session 2026-12-15 part 2: issue #98 permanent API contract guards (auth, malformed bodies, path/traceback leaks) plus the api-contract-pipeline AC.5 gates (C_api=1.000) and two debt ratchets | turn the one-off backend sweep into a regression gate | pending |
 | 1.31.0 | 2026-12-16 | CLI session | Session 2026-12-16: issue #99 model-agnostic chat rendering (each model's own template), local eval harness + 22 tests, measured speed/quality for llama-3.2-3b, phi-3.5-mini, qwen-2.5-coder-3b and qwen3-1.7b on Arc GPU, model store moved to D: | prove the framework works for more than one model family with numbers instead of claims | pending |
 | 1.32.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 2: issue #100 transcription 500 (missing language field) and empty transcripts (silence gate read only the first 512 samples); speech round trip now word_recall 1.0; embeddings measured; NPU embedding compile failure reported | turn README multimodal claims into measured results | pending |
+| 1.33.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 3: issue #101 /api/generate now templates (raw:true escapes it), harness gained --route and real device routing, NPU and 4B measured (qwen3-4b 5/5 at 21.63 tok/s; NPU-certified 0.6B 14.87 tok/s 4/5) | prove the completion path and the NPU with numbers | pending |

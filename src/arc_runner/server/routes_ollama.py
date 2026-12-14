@@ -243,6 +243,36 @@ def _format_chat_prompt(messages: List[Any], model_id: str, model_dir: Optional[
     return "\n".join(formatted_lines)
 
 
+def _templated_generate_prompt(request: Any, manager: ModelManager) -> str:
+    """Render a completion prompt with the model's template unless `options.raw` is set.
+
+    Ollama applies the model's own template to `/api/generate`, and `raw: true` is the documented
+    way to opt out. Sending a bare prompt to an instruct model makes it continue text instead of
+    answering, so the templated form is the default here too.
+
+    Args:
+        request: The validated Ollama generate request.
+        manager: Model manager used to resolve the model directory.
+
+    Returns:
+        str: The prompt to send to the engine.
+    """
+    options = request.options or {}
+    if isinstance(options, dict) and options.get("raw"):
+        return request.prompt
+    try:
+        model_dir = manager.resolve_model_path(request.model)
+    except Exception:  # noqa: BLE001 - an unknown model is reported by the worker, not here
+        model_dir = None
+    messages: List[Dict[str, str]] = []
+    system = getattr(request, "system", None)
+    if system:
+        messages.append({"role": "system", "content": str(system)})
+    messages.append({"role": "user", "content": request.prompt})
+    templated = render_chat(model_dir, messages)
+    return templated if templated is not None else request.prompt
+
+
 class _ChatOutputParser:
     """Separate DeepSeek reasoning and answer text across arbitrary stream chunks."""
 
@@ -480,6 +510,8 @@ async def generate(
     if request.options and "device" in request.options:
         device = str(request.options["device"])
 
+    prompt = _templated_generate_prompt(request, manager)
+
     gen_config = _build_generation_config(
         request.options,
         stream=request.stream,
@@ -488,7 +520,7 @@ async def generate(
     )
 
     if request.stream:
-        stream, events = await _open_stream(raw_request, manager, request.model, device, request.prompt, gen_config)
+        stream, events = await _open_stream(raw_request, manager, request.model, device, prompt, gen_config)
 
         async def ndjson_generator() -> AsyncIterator[str]:
             tokens_generated = 0
@@ -533,7 +565,7 @@ async def generate(
         return StreamingResponse(ndjson_generator(), media_type="application/x-ndjson")
 
     text, telemetry, duration_ns = await _run_blocking(
-        raw_request, manager, request.model, device, request.prompt, gen_config
+        raw_request, manager, request.model, device, prompt, gen_config
     )
     tokens_count = telemetry.total_tokens
     manager.record_generation_metrics(tokens_count)

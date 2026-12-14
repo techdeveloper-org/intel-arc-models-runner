@@ -231,7 +231,7 @@ def strip_thinking(text: str) -> str:
         cleaned = cleaned[: open_match.start()] + cleaned[close_match.end() :]
 
 
-def run_case(model: str, device: str, case: Dict[str, Any], max_tokens: int = 1024) -> Dict[str, Any]:
+def run_case(model: str, device: str, case: Dict[str, Any], max_tokens: int = 1024, route: str = "/api/chat") -> Dict[str, Any]:
     """Run one quality case and grade it.
 
     Args:
@@ -244,15 +244,21 @@ def run_case(model: str, device: str, case: Dict[str, Any], max_tokens: int = 10
         Dict[str, Any]: The graded record.
     """
     started = time.perf_counter()
-    response = call(
-        "/api/chat",
-        {
+    if route == "/api/generate":
+        payload: Dict[str, Any] = {
+            "model": model,
+            "prompt": case["prompt"],
+            "stream": False,
+            "options": {"num_predict": max_tokens, "temperature": 0.0, "seed": 42, "device": device},
+        }
+    else:
+        payload = {
             "model": model,
             "stream": False,
             "messages": [{"role": "user", "content": case["prompt"]}],
-            "options": {"num_predict": max_tokens, "temperature": 0.0, "seed": 42},
-        },
-    )
+            "options": {"num_predict": max_tokens, "temperature": 0.0, "seed": 42, "device": device},
+        }
+    response = call(route, payload)
     wall = time.perf_counter() - started
     if "_error" in response:
         return {"id": case["id"], "passed": False, "observed": "", "detail": response["_error"], "wall_s": round(wall, 3)}
@@ -281,7 +287,7 @@ def run_case(model: str, device: str, case: Dict[str, Any], max_tokens: int = 10
     return graded
 
 
-def run_config(model: str, device: str, repeats: int) -> Dict[str, Any]:
+def run_config(model: str, device: str, repeats: int, route: str = "/api/chat") -> Dict[str, Any]:
     """Measure speed and quality for one (model, device) pair.
 
     Args:
@@ -295,7 +301,8 @@ def run_config(model: str, device: str, repeats: int) -> Dict[str, Any]:
     load_started = time.perf_counter()
     first = call(
         "/api/generate",
-        {"model": model, "prompt": "Say a single word.", "stream": False, "options": {"num_predict": 4, "temperature": 0.0}},
+        {"model": model, "prompt": "Say a single word.", "stream": False,
+         "options": {"num_predict": 4, "temperature": 0.0, "device": device}},
     )
     load_s = time.perf_counter() - load_started
     if "_error" in first:
@@ -309,7 +316,7 @@ def run_config(model: str, device: str, repeats: int) -> Dict[str, Any]:
                 "model": model,
                 "stream": False,
                 "messages": [{"role": "user", "content": "Count from one to thirty in words, separated by spaces."}],
-                "options": {"num_predict": 96, "temperature": 0.0, "seed": 42},
+                "options": {"num_predict": 96, "temperature": 0.0, "seed": 42, "device": device},
             },
         )
         if "_error" in response:
@@ -326,10 +333,11 @@ def run_config(model: str, device: str, repeats: int) -> Dict[str, Any]:
             }
         )
 
-    quality = [run_case(model, device, case) for case in CASES]
+    quality = [run_case(model, device, case, route=route) for case in CASES]
     return {
         "model": model,
         "device": device,
+        "route": route,
         "load_s_wall": round(load_s, 2),
         "load_duration_ns_reported": first.get("load_duration"),
         "decode": decode,
@@ -466,6 +474,8 @@ def main() -> int:
     parser.add_argument("--models", nargs="+", required=True)
     parser.add_argument("--devices", nargs="+", default=["GPU"])
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--route", default="chat", choices=["chat", "generate"],
+                        help="chat sends /api/chat; generate sends /api/generate (Ollama completion path)")
     args = parser.parse_args()
 
     os.environ["ARC_API_KEY"] = API_KEY
@@ -475,7 +485,8 @@ def main() -> int:
     for model in args.models:
         for device in args.devices:
             print(f"... {model} on {device}", flush=True)
-            records.append(run_config(model, device, args.repeats))
+            route = "/api/generate" if args.route == "generate" else "/api/chat"
+            records.append(run_config(model, device, args.repeats, route))
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
