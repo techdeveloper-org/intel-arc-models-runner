@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.33.0
+version: 1.34.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-16
@@ -264,6 +264,19 @@ Measured on the Arc iGPU through the running server:
 Blocked: `Lightricks/LTX-Video-openvino-int8` answers with the Hugging Face authentication notice, so
 text-to-video has no weights here and remains unmeasured.
 
+## Session 2026-12-16 (CLI, part 4) — text-to-image measured, video still blocked
+
+`arc-runner generate-image` with LCM DreamShaper v7 on the GPU produced a 512x512 PNG (322,298
+bytes) from "a red apple on a wooden table, studio light" in **3.97 s** of pipeline time (62.4 s wall
+including the cold model load), 4 inference steps, seed 1977051638. Denoise 706 ms, VAE decode
+1,116 ms, 176 ms per step. Pixel statistics: mean 57.0, std 39.1, 40,426 unique colours, so the
+render is not a flat or degenerate frame.
+
+Not claimed: whether the picture actually shows a red apple. The vision check tool answered HTTP 403
+on this machine, so semantic quality is recorded as UNVERIFIED rather than assumed.
+
+Result file: `docs/benchmarks/quality/local_eval_image_20261216.json`.
+
 ## Release 0.2.7 documentation (2026-11-07)
 
 Local commits 411cde5, e4152c2, 4c492c2, 1fedcca, 96653c1, b2cc880 (issues #67, #68, #69) are recorded in `stages/NPU-0.2.7/STAGE.md` and the CHANGELOG `[0.2.7]` entry. Not done: quality of requantised models is unmeasured, NPU compile has not been run, Parameter and Result bounds are not done, the mutation campaign has not been run. Version files are bumped separately by the maintainer.
@@ -399,3 +412,4 @@ python scripts/validate_bench_json.py
 | 1.31.0 | 2026-12-16 | CLI session | Session 2026-12-16: issue #99 model-agnostic chat rendering (each model's own template), local eval harness + 22 tests, measured speed/quality for llama-3.2-3b, phi-3.5-mini, qwen-2.5-coder-3b and qwen3-1.7b on Arc GPU, model store moved to D: | prove the framework works for more than one model family with numbers instead of claims | pending |
 | 1.32.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 2: issue #100 transcription 500 (missing language field) and empty transcripts (silence gate read only the first 512 samples); speech round trip now word_recall 1.0; embeddings measured; NPU embedding compile failure reported | turn README multimodal claims into measured results | pending |
 | 1.33.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 3: issue #101 /api/generate now templates (raw:true escapes it), harness gained --route and real device routing, NPU and 4B measured (qwen3-4b 5/5 at 21.63 tok/s; NPU-certified 0.6B 14.87 tok/s 4/5) | prove the completion path and the NPU with numbers | pending |
+| 1.34.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 4: text-to-image measured (LCM DreamShaper, 512x512, 3.97 s pipeline, 40,426 unique colours); semantic quality unverified because the vision check returned 403 | close the last measurable README feature with a result file | pending |

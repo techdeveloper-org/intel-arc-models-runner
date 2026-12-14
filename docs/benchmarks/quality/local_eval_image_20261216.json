@@ -1,0 +1,36 @@
+{
+  "schema": "local_eval_image.v1",
+  "generated_at": "2026-12-14T15:49:06.791070+00:00",
+  "method": "arc-runner generate-image --json on the Arc iGPU; wall clock measured with time(1), pixel statistics computed from the PNG",
+  "model_id": "lcm-dreamshaper-v7",
+  "device": "GPU",
+  "prompt": "a red apple on a wooden table, studio light",
+  "width": 512,
+  "height": 512,
+  "num_inference_steps": 4,
+  "guidance_scale": 7.5,
+  "seed_used": 1977051638,
+  "pipeline_latency_s": 3.9724,
+  "wall_clock_s": 62.4,
+  "breakdown_ms": {
+    "denoise_unet_ms": 706.16,
+    "vae_decoder_ms": 1116.0,
+    "step_latency_ms": 176.54
+  },
+  "throughput": {
+    "iteration_rate_it_s": 5.66,
+    "megapixels_per_sec": 0.066
+  },
+  "artifact": {
+    "path": "artifacts/image_probe/apple.png",
+    "bytes": 322298,
+    "format": "PNG",
+    "size": "512x512"
+  },
+  "pixel_statistics": {
+    "mean": 57.0,
+    "std": 39.1,
+    "unique_colours": 40426
+  },
+  "semantic_quality": "UNVERIFIED: the vision check tool returned HTTP 403, so whether the picture actually shows an apple is not claimed here"
+}
