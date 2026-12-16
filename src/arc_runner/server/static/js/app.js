@@ -3059,6 +3059,20 @@ function initVisionStudio() {
     const imgCfgVal = document.getElementById('img-cfg-val');
     const imgRes = document.getElementById('img-resolution-select');
     const imgDevice = document.getElementById('img-device-select');
+    const imgModel = document.getElementById('img-model-select');
+    if (imgModel) {
+        fetch('/api/vision/models')
+            .then((response) => (response.ok ? response.json() : null))
+            .then((data) => {
+                if (!data || !Array.isArray(data.models) || !data.models.length) {
+                    imgModel.replaceChildren(new Option('No image model installed', ''));
+                    return;
+                }
+                imgModel.replaceChildren(...data.models.map((name) => new Option(name, name)));
+                imgModel.value = data.default || data.models[0];
+            })
+            .catch(() => imgModel.replaceChildren(new Option('Model list unavailable', '')));
+    }
     const btnGenImage = document.getElementById('btn-generate-image');
     const imgPreview = document.getElementById('img-output-preview');
     const imgPlaceholder = document.getElementById('img-viewport-placeholder');
@@ -3096,6 +3110,7 @@ function initVisionStudio() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         prompt: prompt,
+                        model_id: imgModel?.value || undefined,
                         negative_prompt: imgNeg?.value.trim() || undefined,
                         steps: parseInt(imgSteps?.value || '20', 10),
                         guidance_scale: parseFloat(imgCfg?.value || '7.5'),

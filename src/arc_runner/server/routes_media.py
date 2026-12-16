@@ -196,6 +196,20 @@ async def synthesize_speech(payload: TTSRequest, request: Request) -> Response:
         raise hidden_error("speech synthesis failed", exc, "Speech synthesis failed", model=payload.model_id) from exc
 
 
+@router.get("/vision/models")
+async def list_vision_models(request: Request) -> dict[str, Any]:
+    """List locally installed text-to-image models for the vision pane."""
+    model_mgr = request.app.state.model_manager
+    models_dir = Path(getattr(model_mgr, "models_dir", Path("models")))
+    installed = sorted(
+        entry.name
+        for entry in models_dir.iterdir()
+        if entry.is_dir() and (entry / "model_index.json").exists()
+    ) if models_dir.is_dir() else []
+    default = next((m for m in installed if "lcm" in m.lower() or "dreamshaper" in m.lower()), installed[0] if installed else None)
+    return {"models": installed, "default": default}
+
+
 @router.post("/vision/generate-image")
 async def generate_image(payload: GenerateImageRequest, request: Request) -> Response:
     """Generate image from text prompt using OpenVINO GenAI Text2Image pipeline.
