@@ -7,6 +7,15 @@
     <meta name="theme-color" content="#090A0F">
     <meta name="description" content="Local OpenVINO model studio for Intel Arc GPUs and AI Boost NPUs: chat, multimodal, benchmarks and silicon telemetry on one machine.">
     <title>Intel® Arc™ Model Studio | Dual-Silicon Local LLM Runner</title>
+    <script>
+        /* Restore the chosen palette before first paint so no screen flashes. */
+        (function () {
+            try {
+                var theme = window.localStorage.getItem('arc-runner-theme');
+                if (theme) document.documentElement.setAttribute('data-theme', theme);
+            } catch (_) { /* storage blocked: the default palette applies */ }
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
@@ -14,8 +23,10 @@
     <link rel="stylesheet" href="/static/css/style.css?v=20261212-chrome">
     <link rel="stylesheet" href="/static/css/shell.css?v=20261212-chrome">
     <link rel="stylesheet" href="/static/css/components.css?v=20261212-chat">
-    <link rel="stylesheet" href="/static/css/responsive.css?v=20261212-tiers">
+    <link rel="stylesheet" href="/static/css/utilities.css?v=20261212-utils">
     <link rel="stylesheet" href="/static/css/chrome.css?v=20261212-chrome">
+    <link rel="stylesheet" href="/static/css/theme.css?v=20261212-theme">
+    <link rel="stylesheet" href="/static/css/responsive.css?v=20261212-tiers">
 </head>
 <body class="dark-theme">
     <div class="app-layout">
@@ -133,6 +144,17 @@
                     <button type="button" class="icon-btn mobile-only" data-palette-open aria-label="Search screens and actions" title="Search screens and actions">
                         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
                     </button>
+                    <div class="theme-picker">
+                        <button type="button" class="icon-btn" id="theme-picker" aria-haspopup="true" aria-expanded="false" aria-controls="theme-menu" title="Choose a theme">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"/></svg>
+                        </button>
+                        <div class="theme-menu" id="theme-menu" role="menu" aria-label="Theme" hidden>
+                            <button type="button" class="theme-option" data-theme-choice="arc" role="menuitemradio" aria-checked="true"><span class="swatch" aria-hidden="true"></span>Arc cyan</button>
+                            <button type="button" class="theme-option" data-theme-choice="iris" role="menuitemradio" aria-checked="false"><span class="swatch" aria-hidden="true"></span>Iris violet</button>
+                            <button type="button" class="theme-option" data-theme-choice="ember" role="menuitemradio" aria-checked="false"><span class="swatch" aria-hidden="true"></span>Ember amber</button>
+                            <button type="button" class="theme-option" data-theme-choice="mint" role="menuitemradio" aria-checked="false"><span class="swatch" aria-hidden="true"></span>Mint green</button>
+                        </div>
+                    </div>
                     <div class="status-cluster" aria-label="Live runtime status">
                         <div class="telemetry-chip">
                             <span class="chip-label">Server</span>
@@ -227,7 +249,7 @@
                                         <span id="gpu-vram-text">awaiting measurement</span>
                                     </div>
                                     <div class="progress-bar-bg">
-                                        <div class="progress-bar-fill fill-intel" id="gpu-vram-bar" style="width: 0%;"></div>
+                                        <div class="u-w-0 progress-bar-fill fill-intel" id="gpu-vram-bar"></div>
                                     </div>
                                 </div>
                             </div>
@@ -469,7 +491,7 @@
                     </div>
 
                     <!-- Coding & Prompt Quick Pills -->
-                    <div class="coding-quick-pills" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+                    <div class="u-row-wrap coding-quick-pills">
                         <button type="button" class="btn-anchor-preset btn-code-pill" data-code-prompt="Write clean, production-ready Python/TypeScript code with docstrings and edge-case handling for: ">💻 Write Code</button>
                         <button type="button" class="btn-anchor-preset btn-code-pill" data-code-prompt="Find the root cause of this bug and provide a minimal, tested fix: ">🐛 Debug</button>
                         <button type="button" class="btn-anchor-preset btn-code-pill" data-code-prompt="Refactor this code for clarity, zero duplication, and O(n) efficiency: ">⚡ Refactor</button>
@@ -908,7 +930,7 @@
 
                 <!-- GGUF Inspection Modal -->
                 <div id="gguf-modal" class="modal-backdrop hidden">
-                    <div class="modal-box glass-card" style="max-width: 720px; width: 95%;">
+                    <div class="u-w-95-capped modal-box glass-card">
                         <div class="modal-header">
                             <h3 id="modal-model-title">GGUF Container Architecture</h3>
                             <button id="btn-close-modal" class="btn-close">&times;</button>
@@ -918,41 +940,41 @@
                         </div>
 
                         <!-- Conversion Controls (Phase 9) -->
-                        <div id="convert-controls-box" class="convert-controls-grid" style="margin-top: 16px; padding: 13px 16px; background: rgba(0,0,0,0.25); border-radius: var(--radius-sm); border: 1px solid var(--border-glass);">
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Precision</label>
-                                <select id="convert-precision-select" class="form-select" style="font-size: 13px; padding: 6px 10px;">
+                        <div id="convert-controls-box" class="ui-inset-card convert-controls-grid">
+                            <div class="u-mb-0 form-group">
+                                <label class="u-label">Precision</label>
+                                <select id="convert-precision-select" class="u-btn-pad-sm form-select">
                                     <option value="int4" selected>INT4 (XMX / DPAS)</option>
                                     <option value="int8">INT8 (Balanced)</option>
                                     <option value="fp16">FP16 (Full Fidelity)</option>
                                 </select>
                             </div>
-                            <div class="form-group" style="margin-bottom: 0;">
-                                <label style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Target Silicon</label>
-                                <select id="convert-device-select" class="form-select" style="font-size: 13px; padding: 6px 10px;">
+                            <div class="u-mb-0 form-group">
+                                <label class="u-label">Target Silicon</label>
+                                <select id="convert-device-select" class="u-btn-pad-sm form-select">
                                     <option value="GPU" selected>GPU (Intel Arc / iGPU)</option>
                                     <option value="NPU">NPU (Intel AI Boost 5W)</option>
                                     <option value="CPU">CPU (AVX-512 / AMX)</option>
                                 </select>
                             </div>
-                            <div class="form-group" style="margin-bottom: 0; grid-column: span 2;">
-                                <label style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Export Destination</label>
-                                <input type="text" id="convert-output-dir-input" class="form-input" style="font-size: 13px; padding: 6px 10px;" placeholder="model-openvino">
+                            <div class="u-mb-0 u-span-2 form-group">
+                                <label class="u-label">Export Destination</label>
+                                <input type="text" id="convert-output-dir-input" class="u-btn-pad-sm form-input"  placeholder="model-openvino">
                             </div>
                         </div>
 
                         <!-- Real-Time Progress Studio Card (Phase 9 / UX-1 to UX-5) -->
-                        <div id="gguf-convert-progress-card" class="convert-progress-card hidden" style="margin-top: 16px;">
-                            <div class="progress-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                                <span style="font-size: 13px; font-weight: 600; color: var(--text-main);">Transpilation Stream Progress</span>
-                                <span id="convert-progress-pct" class="badge-blue" style="font-size: 14px; font-weight: 700; padding: 3px 10px;">0.0%</span>
+                        <div id="gguf-convert-progress-card" class="u-mt-16 convert-progress-card hidden">
+                            <div class="u-row-between u-mb-8 progress-header">
+                                <span class="u-text-13 u-strong">Transpilation Stream Progress</span>
+                                <span id="convert-progress-pct" class="u-num-pill badge-blue">0.0%</span>
                             </div>
-                            <div class="progress-bar-container" style="height: 10px; background: rgba(0,0,0,0.4); border-radius: 5px; overflow: hidden; border: 1px solid var(--border-glass);">
-                                <div id="convert-progress-fill" class="progress-bar-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #0071C5, #00C7FD); transition: width 150ms cubic-bezier(0.25, 0.1, 0.25, 1.0); transform: translate3d(0,0,0);"></div>
+                            <div class="progress-track progress-bar-container">
+                                <div id="convert-progress-fill" class="progress-fill progress-bar-fill"></div>
                             </div>
 
                             <!-- 5-Metric Telemetry Grid (UX-1, UX-3) -->
-                            <div class="convert-metrics-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 13px;">
+                            <div class="u-grid-auto convert-metrics-grid">
                                 <div class="metric-mini-card">
                                     <div class="metric-label">Current Tensor</div>
                                     <div id="convert-current-tensor" class="metric-value-text" title="-">-</div>
@@ -976,18 +998,18 @@
                             </div>
 
                             <!-- Live Monospace Terminal Log (UX-5) -->
-                            <div id="convert-terminal-box" class="convert-terminal-box" style="margin-top: 12px; height: 110px; overflow-y: auto; background: #070a0e; border: 1px solid rgba(0,199,253,0.2); border-radius: var(--radius-sm); padding: 8px 12px; font-family: var(--font-mono); font-size: 11px; color: #a0aec0; line-height: 1.5;">
-                                <div class="term-line" style="color: var(--accent-intel-cyan);">&gt; Ready for GGUF transpilation...</div>
+                            <div id="convert-terminal-box" class="studio-terminal convert-terminal-box">
+                                <div class="u-accent term-line">&gt; Ready for GGUF transpilation...</div>
                             </div>
 
                             <!-- Completion Banner -->
-                            <div id="convert-completion-banner" class="alert alert-success hidden" style="margin-top: 12px; padding: 10px 14px; background: rgba(0,200,83,0.15); border: 1px solid rgba(0,200,83,0.4); border-radius: var(--radius-sm); font-size: 12px; color: #b9f6ca;">
-                                <div style="font-weight: 700; margin-bottom: 4px;">✔ Transpilation Complete!</div>
-                                <div id="convert-completion-details" style="font-family: var(--font-mono); font-size: 11px;"></div>
+                            <div id="convert-completion-banner" class="notice-success alert alert-success hidden">
+                                <div class="u-strong u-mb-4">✔ Transpilation Complete!</div>
+                                <div class="u-mono-11" id="convert-completion-details"></div>
                             </div>
                         </div>
 
-                        <div class="modal-footer" id="modal-model-footer" style="margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-glass); display: flex; justify-content: flex-end; gap: 8px;">
+                        <div class="u-footer-row modal-footer" id="modal-model-footer">
                             <button id="btn-convert-gguf" class="btn btn-primary btn-sm">
                                 Convert to OpenVINO IR
                             </button>
@@ -1046,7 +1068,7 @@
                 <div class="glass-card">
                     <div class="card-header">
                         <div>
-                            <div class="card-title-group" style="display: flex; align-items: center; gap: 8px;">
+                            <div class="u-row u-gap-8 card-title-group">
                                 <span class="badge badge-emerald">5W NPU Coprocessor</span>
                                 <h3>Intel® AI Boost Vector Embeddings Studio</h3>
                             </div>
@@ -1055,7 +1077,7 @@
                         <span class="status-indicator online">NPU READY</span>
                     </div>
 
-                    <div class="benchmark-controls-row" style="margin-top: 16px;">
+                    <div class="u-mt-16 benchmark-controls-row">
                         <div class="form-group">
                             <label for="embed-model-select">Embedding Model:</label>
                             <select id="embed-model-select" class="form-select">
@@ -1072,25 +1094,25 @@
                                 <option value="CPU">Intel Core Ultra CPU</option>
                             </select>
                         </div>
-                        <div class="form-group" style="align-self: flex-end;">
+                        <div class="u-self-end form-group">
                             <button id="btn-run-embedding-test" class="btn btn-primary">
                                 Compute Cosine Similarity
                             </button>
                         </div>
                     </div>
 
-                    <div class="embedding-inputs-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px;">
+                    <div class="u-grid-2 embedding-inputs-grid">
                         <div class="form-group">
                             <label for="embed-query-a">Query / Anchor Text A:</label>
-                            <textarea id="embed-query-a" class="form-input font-mono" rows="4" style="width: 100%; resize: vertical;" placeholder="Enter first sentence or document query...">Intel Arc GPU utilizes Xe Matrix eXtensions (XMX) systolic arrays for deep learning acceleration.</textarea>
+                            <textarea id="embed-query-a" class="u-w-full u-resize-v form-input font-mono" rows="4"  placeholder="Enter first sentence or document query...">Intel Arc GPU utilizes Xe Matrix eXtensions (XMX) systolic arrays for deep learning acceleration.</textarea>
                         </div>
                         <div class="form-group">
                             <label for="embed-query-b">Target / Comparison Text B:</label>
-                            <textarea id="embed-query-b" class="form-input font-mono" rows="4" style="width: 100%; resize: vertical;" placeholder="Enter second sentence or candidate document...">Hardware matrix engines in Intel GPUs execute DPAS instructions for fast INT4 inference.</textarea>
+                            <textarea id="embed-query-b" class="u-w-full u-resize-v form-input font-mono" rows="4"  placeholder="Enter second sentence or candidate document...">Hardware matrix engines in Intel GPUs execute DPAS instructions for fast INT4 inference.</textarea>
                         </div>
                     </div>
 
-                    <div id="embed-results" class="embed-results-area" style="margin-top: 24px;">
+                    <div id="embed-results" class="u-mt-24 embed-results-area">
                         <p class="text-muted text-center">No result yet - press Compute Cosine Similarity to measure embedding similarity on the target device.</p>
                     </div>
                 </div>
@@ -1101,7 +1123,7 @@
                 <div class="glass-card studio-saas-shell">
                     <div class="card-header studio-saas-header">
                         <div>
-                            <div class="card-title-group" style="display: flex; align-items: center; gap: 10px;">
+                            <div class="u-row u-gap-10 card-title-group">
                                 <span class="badge badge-intel">Avatar Video Studio</span>
                                 <h3>Intel® Arc™ Multi-Modal Studio</h3>
                             </div>
@@ -1142,7 +1164,7 @@
                                 </div>
                                 <textarea id="studio-prompt" class="form-input font-mono studio-textarea" rows="5" placeholder="Paste your topic, product notes, or raw script ideas (e.g. scientific documentary teaser or Intel Arc AI video explainer)...">Create a 20-second tech explainer explaining how Intel Arc GPUs and NPU work together for local AI video generation without cloud fees.</textarea>
 
-                                <div class="panel-card-head" style="margin-top: 16px;">
+                                <div class="u-mt-16 panel-card-head">
                                     <label for="studio-avatar-anchor" class="panel-label">2. Avatar Appearance Anchor (A-Roll Lock)</label>
                                     <div class="preset-pills">
                                         <button type="button" class="btn-anchor-preset" data-anchor="A sharp Indian male tech creator wearing a dark beanie, thin-frame glasses, and a crisp white polo shirt, dark studio background with vertical glowing cyan LED light bars, soft key light, shallow depth of field, 4k">Tech Dev</button>
@@ -1219,9 +1241,9 @@
                                     </div>
                                     <div class="form-group">
                                         <label for="studio-seed">Fixed Seed &amp; Subtitles</label>
-                                        <div style="display: flex; gap: 8px; align-items: center;">
-                                            <input id="studio-seed" type="number" class="form-input" value="42" min="1" max="999999" style="width: 90px;" />
-                                            <label class="checkbox-inline" style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem;">
+                                        <div class="u-row u-gap-8">
+                                            <input id="studio-seed" type="number" class="u-w-90 form-input" value="42" min="1" max="999999"  />
+                                            <label class="checkbox-inline checkbox-inline">
                                                 <input id="studio-subtitles" type="checkbox" checked /> Karaoke
                                             </label>
                                         </div>
@@ -1229,7 +1251,7 @@
                                 </div>
 
                                 <div class="studio-stage-actions">
-                                    <button id="btn-generate-storyboard" type="button" class="btn btn-primary btn-lg" style="flex: 1;">
+                                    <button id="btn-generate-storyboard" type="button" class="u-flex-1 btn btn-primary btn-lg">
                                         ✨ Generate Script &amp; Storyboard
                                     </button>
                                     <button id="btn-studio-bench" type="button" class="btn btn-outline" title="Benchmark Multi-Model Co-Execution & Cloud ROI">
@@ -1245,7 +1267,7 @@
                         <div class="storyboard-toolbar">
                             <div class="storyboard-summary">
                                 <span id="storyboard-meta-badge" class="badge badge-intel">0 Scenes • 0.0s</span>
-                                <span class="text-muted" style="font-size: 0.85rem;">Edit voiceover, prompts, shot types, or regenerate individual scenes before GPU rendering.</span>
+                                <span class="u-text-sm text-muted">Edit voiceover, prompts, shot types, or regenerate individual scenes before GPU rendering.</span>
                             </div>
                             <div class="storyboard-actions">
                                 <button id="btn-back-to-brief" type="button" class="btn btn-outline btn-sm">← Edit Brief</button>
@@ -1262,10 +1284,10 @@
 
                     <!-- STAGE 3: REAL-TIME RENDER PROGRESS & PLAYER -->
                     <div id="studio-stage-3" class="studio-stage-panel hidden">
-                        <div class="storyboard-toolbar" style="margin-bottom: 14px;">
+                        <div class="u-mb-14 storyboard-toolbar">
                             <div class="storyboard-summary">
                                 <span class="badge badge-emerald">Render Pipeline</span>
-                                <span id="studio-render-elapsed" class="font-mono text-muted" style="font-size: 0.85rem;">0.0s elapsed</span>
+                                <span id="studio-render-elapsed" class="u-text-sm font-mono text-muted">0.0s elapsed</span>
                             </div>
                             <div class="storyboard-actions">
                                 <button id="btn-back-to-storyboard" type="button" class="btn btn-outline btn-sm">← Back to Storyboard</button>
@@ -1273,15 +1295,15 @@
                         </div>
 
                         <div id="studio-progress-card" class="studio-progress-card">
-                            <div class="progress-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <div class="u-row-between u-mb-8 progress-header">
                                 <span id="studio-progress-status" class="progress-status-text">Initializing Autonomous Agentic Pipeline...</span>
-                                <span id="studio-progress-pct" class="font-mono text-cyan" style="font-weight: 700;">0%</span>
+                                <span id="studio-progress-pct" class="u-strong font-mono text-cyan">0%</span>
                             </div>
                             <div class="studio-progress-bar-bg">
-                                <div id="studio-progress-fill" class="studio-progress-bar-fill" style="width: 0%;"></div>
+                                <div id="studio-progress-fill" class="u-w-0 studio-progress-bar-fill"></div>
                             </div>
 
-                            <div class="studio-stage-stepper" style="margin-top: 14px;">
+                            <div class="u-mt-14 studio-stage-stepper">
                                 <div id="step-planning" class="stage-step">
                                     <div class="step-icon">1</div>
                                     <div class="step-info">
@@ -1320,24 +1342,24 @@
                             </div>
                         </div>
 
-                        <div id="studio-theater-grid" class="studio-theater-grid" style="margin-top: 20px;">
+                        <div id="studio-theater-grid" class="u-mt-20 studio-theater-grid">
                             <div class="studio-video-container">
-                                <div class="section-title-group" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <div class="u-row-between u-mb-8 section-title-group">
                                     <h4>Broadcast Video Output</h4>
                                     <span id="studio-video-badge" class="badge badge-subtle">Ready</span>
                                 </div>
                                 <div class="video-viewport-wrapper">
                                     <video id="studio-video-player" class="studio-video-player hidden" controls playsinline></video>
                                     <div id="studio-video-placeholder" class="video-placeholder">
-                                        <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5" style="color: var(--text-muted); margin-bottom: 12px;">
+                                        <svg class="u-muted-note" viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="1.5">
                                             <polygon points="23 7 16 12 23 17 23 7"/>
                                             <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
                                         </svg>
                                         <p class="text-muted text-center">No video yet - set a motion prompt and press Render Video.</p>
                                     </div>
                                 </div>
-                                <div class="video-action-bar" style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px;">
-                                    <div id="studio-video-meta" class="font-mono text-muted" style="font-size: 0.8rem;">Container: MP4 (H.264 / AAC)</div>
+                                <div class="u-row-between u-mt-10 video-action-bar">
+                                    <div id="studio-video-meta" class="u-text-xs font-mono text-muted">Container: MP4 (H.264 / AAC)</div>
                                     <a id="studio-download-btn" class="btn btn-primary btn-sm hidden" download="arc_studio_production.mp4">
                                         📥 Download MP4
                                     </a>
@@ -1351,7 +1373,7 @@
                                         <span class="badge badge-subtle">Inspector</span>
                                     </summary>
                                     <div id="studio-roi-container" class="hidden"></div>
-                                    <div class="telemetry-table-wrapper" style="margin-top: 10px;">
+                                    <div class="u-mt-10 telemetry-table-wrapper">
                                         <table id="studio-telemetry-table" class="telemetry-table">
                                             <thead>
                                                 <tr>
@@ -1364,7 +1386,7 @@
                                             </thead>
                                             <tbody id="studio-telemetry-body">
                                                 <tr>
-                                                    <td colspan="5" class="text-muted text-center" style="padding: 16px;">No telemetry yet - a pipeline run fills this table.</td>
+                                                    <td colspan="5" class="u-pad-16 text-muted text-center">No telemetry yet - a pipeline run fills this table.</td>
                                                 </tr>
                                             </tbody>
                                         </table>

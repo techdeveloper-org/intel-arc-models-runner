@@ -40,8 +40,11 @@
      so the design layers must never read those aliases. --sp-N is always N px. */
   --sp-2: 2px;
   --sp-4: 4px;
+  --sp-6: 6px;
   --sp-8: 8px;
+  --sp-10: 10px;
   --sp-12: 12px;
+  --sp-14: 14px;
   --sp-16: 16px;
   --sp-20: 20px;
   --sp-24: 24px;

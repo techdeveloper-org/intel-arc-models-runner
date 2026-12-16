@@ -1,0 +1,599 @@
+/* ==========================================================================
+   Arc Runner - Theme consolidation (single palette)
+   --------------------------------------------------------------------------
+   The legacy sheet grew its own accents (#0071C5, #00C7FD, #10B981, #8B5CF6,
+   #57D8FF, #9BE6FA) which fought the token palette and made screens read as
+   scattered. This layer maps every legacy accent variable and the handful of
+   classes that hard-code an accent onto the token palette. No new hue is
+   introduced here: surfaces, text ramp, arc (primary), iris (data) and the two
+   semantic states are the whole vocabulary.
+   ========================================================================== */
+
+:root {
+    /* legacy accent variables now resolve to tokens */
+    --intel-blue: var(--color-accent-arc);
+    --intel-cyan: var(--color-accent-arc);
+    --npu-emerald: var(--color-accent-emerald);
+    --accent-purple: var(--color-accent-iris);
+    --danger-red: var(--color-accent-coral);
+
+    /* legacy surface aliases */
+    --bg-primary: var(--color-canvas-base);
+    --bg-secondary: var(--color-surface-card);
+    --bg-glass: var(--color-surface-card);
+    --bg-glass-elevated: var(--color-surface-elevated);
+    --border-glass: var(--color-border-subtle);
+    --border-focus: var(--color-border-focus);
+    --text-primary: var(--color-text-primary);
+    --text-secondary: var(--color-text-secondary);
+    --text-muted: var(--color-text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   1. Text accents
+   -------------------------------------------------------------------------- */
+
+.text-cyan,
+.text-purple,
+.text-emerald,
+.text-coral,
+.text-amber {
+    font-variant-numeric: tabular-nums;
+}
+
+.text-cyan { color: var(--color-accent-arc) !important; }
+.text-purple { color: var(--color-accent-iris) !important; }
+.text-emerald { color: var(--color-accent-emerald) !important; }
+.text-coral { color: var(--color-accent-coral) !important; }
+.text-amber { color: var(--color-accent-amber) !important; }
+
+/* --------------------------------------------------------------------------
+   2. Badges: one translucent fill per accent, never a saturated block
+   -------------------------------------------------------------------------- */
+
+.badge {
+    border: 1px solid transparent;
+}
+
+.badge-intel {
+    background: var(--color-accent-arc-soft);
+    color: var(--color-accent-arc);
+    border-color: oklch(0.795 0.125 235 / 0.28);
+}
+
+.badge-emerald {
+    background: oklch(0.75 0.18 150 / 0.14);
+    color: var(--color-accent-emerald);
+    border-color: oklch(0.75 0.18 150 / 0.26);
+}
+
+.badge-purple {
+    background: var(--color-accent-iris-soft);
+    color: var(--color-accent-iris);
+    border-color: oklch(0.72 0.13 280 / 0.26);
+}
+
+.badge-subtle {
+    background: var(--color-surface-inset);
+    color: var(--color-text-muted);
+    border-color: var(--color-border-subtle);
+}
+
+/* --------------------------------------------------------------------------
+   3. Status, progress and slot states
+   -------------------------------------------------------------------------- */
+
+.status-indicator {
+    border-radius: var(--radius-pill);
+    font-family: var(--font-family-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.status-indicator.online {
+    background: oklch(0.75 0.18 150 / 0.12);
+    color: var(--color-accent-emerald);
+    border: 1px solid oklch(0.75 0.18 150 / 0.28);
+}
+
+.fill-intel {
+    background: linear-gradient(90deg, var(--color-accent-arc-soft), var(--color-accent-arc));
+}
+
+.fill-emerald {
+    background: var(--color-accent-emerald);
+}
+
+.progress-bar-bg {
+    background: var(--color-surface-inset);
+}
+
+.speedup-badge {
+    background: var(--color-accent-arc-soft);
+    color: var(--color-accent-arc);
+    border: 1px solid oklch(0.795 0.125 235 / 0.28);
+}
+
+/* --------------------------------------------------------------------------
+   4. Navigation and tabs
+   -------------------------------------------------------------------------- */
+
+.history-filter.active {
+    background: var(--color-accent-arc-soft);
+    color: var(--color-accent-arc);
+}
+
+.subnav-btn.active,
+.wizard-pill.active {
+    background: var(--color-accent-arc-soft);
+    color: var(--color-text-primary);
+    border-color: oklch(0.795 0.125 235 / 0.32);
+}
+
+/* --------------------------------------------------------------------------
+   5. Chat surface details that still carried raw literals
+   -------------------------------------------------------------------------- */
+
+.chat-container .message.is-user .message-bubble {
+    background: var(--color-accent-arc-soft);
+    border-color: oklch(0.795 0.125 235 / 0.26);
+}
+
+.chat-container .chat-history-panel {
+    background: var(--color-canvas-sunken);
+}
+
+/* --------------------------------------------------------------------------
+   6. Panels: identical radius and hairline everywhere
+   -------------------------------------------------------------------------- */
+
+.panel,
+.studio-panel-card,
+.control-column .glass-card,
+.studio-telemetry-details,
+.convert-controls-grid,
+.dropzone-box,
+.content-output-box,
+.viewport-canvas-container,
+.batch-slots-container,
+.metric-mini-card,
+.slot-filled,
+.slot-empty {
+    border-radius: var(--card-radius);
+    border-color: var(--color-border-subtle);
+}
+
+/* --------------------------------------------------------------------------
+   7. Remove decorative glows that competed with the single accent
+   -------------------------------------------------------------------------- */
+
+.main-content {
+    background-image: none;
+}
+
+.glass-card:hover {
+    box-shadow: var(--elevation-2);
+}
+
+/* ==========================================================================
+   Theme palettes
+   --------------------------------------------------------------------------
+   Four complete palettes. Each sets the canvas, the surface ladder, the text
+   ramp, the accent and its glow, so a switch never produces a half-themed
+   screen. Default is `arc`; the choice persists per browser.
+   ========================================================================== */
+
+:root,
+[data-theme="arc"] {
+    --color-canvas-base: oklch(0.122 0.006 265);
+    --color-canvas-sunken: oklch(0.148 0.008 265);
+    --color-surface-card: oklch(0.186 0.014 265);
+    --color-surface-elevated: oklch(0.215 0.017 265);
+    --color-text-primary: oklch(0.965 0.006 250);
+    --color-text-secondary: oklch(0.785 0.016 258);
+    --color-text-muted: oklch(0.72 0.018 258);
+    --color-accent-arc: oklch(0.795 0.125 235);
+    --color-accent-arc-soft: oklch(0.795 0.125 235 / 0.14);
+    --color-accent-arc-glow: oklch(0.82 0.13 235 / 0.22);
+    --color-accent-iris: oklch(0.72 0.13 280);
+    --color-accent-iris-soft: oklch(0.72 0.13 280 / 0.16);
+    --theme-swatch: oklch(0.795 0.125 235);
+}
+
+[data-theme="iris"] {
+    --color-canvas-base: oklch(0.118 0.012 292);
+    --color-canvas-sunken: oklch(0.145 0.016 292);
+    --color-surface-card: oklch(0.183 0.021 292);
+    --color-surface-elevated: oklch(0.212 0.025 292);
+    --color-text-primary: oklch(0.965 0.008 290);
+    --color-text-secondary: oklch(0.79 0.02 288);
+    --color-text-muted: oklch(0.725 0.022 288);
+    --color-accent-arc: oklch(0.755 0.145 292);
+    --color-accent-arc-soft: oklch(0.755 0.145 292 / 0.16);
+    --color-accent-arc-glow: oklch(0.78 0.15 292 / 0.24);
+    --color-accent-iris: oklch(0.80 0.10 205);
+    --color-accent-iris-soft: oklch(0.80 0.10 205 / 0.16);
+    --theme-swatch: oklch(0.755 0.145 292);
+}
+
+[data-theme="ember"] {
+    --color-canvas-base: oklch(0.125 0.010 55);
+    --color-canvas-sunken: oklch(0.152 0.014 55);
+    --color-surface-card: oklch(0.19 0.017 55);
+    --color-surface-elevated: oklch(0.219 0.02 55);
+    --color-text-primary: oklch(0.965 0.008 70);
+    --color-text-secondary: oklch(0.79 0.018 65);
+    --color-text-muted: oklch(0.73 0.02 65);
+    --color-accent-arc: oklch(0.79 0.14 70);
+    --color-accent-arc-soft: oklch(0.79 0.14 70 / 0.15);
+    --color-accent-arc-glow: oklch(0.81 0.14 70 / 0.22);
+    --color-accent-iris: oklch(0.72 0.11 200);
+    --color-accent-iris-soft: oklch(0.72 0.11 200 / 0.16);
+    --theme-swatch: oklch(0.79 0.14 70);
+}
+
+[data-theme="mint"] {
+    --color-canvas-base: oklch(0.126 0.012 175);
+    --color-canvas-sunken: oklch(0.152 0.016 175);
+    --color-surface-card: oklch(0.19 0.02 175);
+    --color-surface-elevated: oklch(0.218 0.024 175);
+    --color-text-primary: oklch(0.968 0.008 170);
+    --color-text-secondary: oklch(0.79 0.02 172);
+    --color-text-muted: oklch(0.73 0.022 172);
+    --color-accent-arc: oklch(0.80 0.13 168);
+    --color-accent-arc-soft: oklch(0.80 0.13 168 / 0.15);
+    --color-accent-arc-glow: oklch(0.82 0.13 168 / 0.22);
+    --color-accent-iris: oklch(0.74 0.12 300);
+    --color-accent-iris-soft: oklch(0.74 0.12 300 / 0.16);
+    --theme-swatch: oklch(0.80 0.13 168);
+}
+
+/* Picker: swatches stay visible in every theme. */
+.theme-picker {
+    position: relative;
+}
+
+.theme-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + var(--sp-8));
+    z-index: var(--z-overlay);
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-width: 11rem;
+    padding: var(--sp-8);
+    border-radius: var(--card-radius);
+    border: 1px solid var(--color-border-strong);
+    background: var(--color-surface-elevated);
+    box-shadow: var(--elevation-3);
+}
+
+.theme-menu[hidden] {
+    display: none;
+}
+
+.theme-option {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-8);
+    height: var(--sp-32);
+    padding: 0 var(--sp-8);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font-family: inherit;
+    font-size: var(--text-chrome-nav);
+    text-align: left;
+    cursor: pointer;
+}
+
+.theme-option:hover,
+.theme-option[aria-checked="true"] {
+    background: var(--color-surface-inset);
+    border-color: var(--color-border-subtle);
+    color: var(--color-text-primary);
+}
+
+.theme-option .swatch {
+    width: var(--sp-16);
+    height: var(--sp-16);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border-strong);
+}
+
+.theme-option[data-theme-choice="arc"] .swatch { background: oklch(0.795 0.125 235); }
+.theme-option[data-theme-choice="iris"] .swatch { background: oklch(0.755 0.145 292); }
+.theme-option[data-theme-choice="ember"] .swatch { background: oklch(0.79 0.14 70); }
+.theme-option[data-theme-choice="mint"] .swatch { background: oklch(0.80 0.13 168); }
+
+/* --------------------------------------------------------------------------
+   8. Metric readouts and studio controls still carried raw literals
+   -------------------------------------------------------------------------- */
+
+.metric-value-text {
+    color: var(--color-text-primary);
+}
+
+.metric-value-num {
+    color: var(--color-accent-arc);
+    font-variant-numeric: tabular-nums;
+}
+
+.metric-value-badge {
+    color: var(--color-accent-emerald);
+}
+
+.pill-count {
+    background: var(--color-accent-arc-soft);
+    color: var(--color-accent-arc);
+}
+
+.wizard-pill.active {
+    background: var(--color-accent-arc-soft);
+    color: var(--color-text-primary);
+    border-color: oklch(from var(--color-accent-arc) l c h / 0.45);
+    box-shadow: none;
+}
+
+.wizard-pill.completed .wizard-num {
+    background: var(--color-accent-emerald);
+    color: var(--color-canvas-base);
+}
+
+.btn-anchor-preset:hover {
+    color: var(--color-accent-arc);
+    border-color: oklch(from var(--color-accent-arc) l c h / 0.45);
+}
+
+/* Neutral control surfaces that never borrow an accent. */
+select,
+input[type="number"],
+input[type="text"],
+textarea {
+    background: var(--color-surface-inset);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+}
+
+
+/* --------------------------------------------------------------------------
+   9. Chat screen palette
+   --------------------------------------------------------------------------
+   The chat pane was the last screen carrying its own greys (rgb(69,85,106),
+   rgb(154,170,189), rgb(228,235,244), rgb(17,27,42) ...) and a legacy cyan wash
+   rgba(0,199,253,.055). That took it to 30 distinct colours while every other
+   screen stayed at 14 or fewer. Each role now reads one token.
+   -------------------------------------------------------------------------- */
+
+.message-bubble,
+.message-bubble * {
+    color: var(--color-text-primary);
+}
+
+.message-meta,
+.message-meta-dot,
+.history-meta,
+.history-local-note,
+.lora-subtitle,
+.lora-empty-hint,
+.history-action,
+.history-filter,
+.history-open,
+.chat-live-status,
+.chat-model-note {
+    color: var(--color-text-secondary);
+}
+
+.chat-suggestion {
+    color: var(--color-text-primary);
+    background: var(--color-surface-inset);
+    border-color: var(--color-border-subtle);
+}
+
+.chat-suggestion:hover {
+    background: var(--color-surface-hover);
+    border-color: var(--color-border-strong);
+}
+
+.btn-anchor-preset,
+.btn-code-pill,
+.history-filters {
+    background: var(--color-surface-inset);
+    border-color: var(--color-border-subtle);
+    color: var(--color-text-secondary);
+}
+
+.history-item.active {
+    background: var(--color-accent-arc-soft);
+    border-color: oklch(from var(--color-accent-arc) l c h / 0.3);
+}
+
+select.form-select,
+.chat-container select,
+.chat-container .form-select {
+    background: var(--color-surface-inset);
+    color: var(--color-text-primary);
+    border-color: var(--color-border-subtle);
+}
+
+.chat-history-panel {
+    background: var(--color-canvas-sunken);
+    border-color: var(--color-border-subtle);
+}
+
+.tab-pane.active span:not([class]),
+.chat-container span:not([class]) {
+    color: var(--color-text-secondary);
+}
+
+/* Remaining chat literals: one token per role. */
+.lora-drawer {
+    background: var(--color-canvas-sunken);
+    border-color: var(--color-border-subtle);
+}
+
+.lora-subtitle,
+.lora-empty-hint {
+    color: var(--color-text-muted) !important;
+}
+
+.assistant-avatar {
+    background: var(--color-accent-arc-soft);
+    color: var(--color-accent-arc);
+    border: 1px solid oklch(from var(--color-accent-arc) l c h / 0.3);
+}
+
+.message-bubble {
+    background: var(--color-surface-card);
+    border-color: var(--color-border-subtle);
+}
+
+.btn-remove-image {
+    color: var(--color-accent-coral) !important;
+    background: oklch(from var(--color-accent-coral) l c h / 0.16) !important;
+    border-color: oklch(from var(--color-accent-coral) l c h / 0.32) !important;
+}
+
+input.lora-slider {
+    accent-color: var(--color-accent-arc);
+    border-color: var(--color-border-subtle);
+}
+
+
+/* --------------------------------------------------------------------------
+   10. Chat state surfaces
+   --------------------------------------------------------------------------
+   Streaming caret and the error banner were the last two places with literals
+   (#57D8FF, #FFC0C0). A caret is the accent; an error is the coral state.
+   -------------------------------------------------------------------------- */
+
+.message.is-streaming .message-bubble::after {
+    background: var(--color-accent-arc);
+}
+
+.message.is-error .message-bubble {
+    border-color: oklch(from var(--color-accent-coral) l c h / 0.38);
+    background: oklch(from var(--color-accent-coral) l c h / 0.08);
+    color: var(--color-text-primary);
+}
+
+.message.is-error .message-bubble::after {
+    display: none;
+}
+
+.chat-model-recovery {
+    background: oklch(from var(--color-accent-amber) l c h / 0.1);
+    border: 1px solid oklch(from var(--color-accent-amber) l c h / 0.3);
+    color: var(--color-text-primary);
+    border-radius: var(--radius-md);
+    padding: var(--sp-10) var(--sp-12);
+    font-size: 13px;
+}
+
+.chat-live-status[data-state="busy"] .status-dot,
+.chat-live-status[data-state="streaming"] .status-dot {
+    background: var(--color-accent-arc);
+}
+
+.chat-live-status[data-state="error"] .status-dot {
+    background: var(--color-accent-coral);
+}
+
+
+/* The "reasoning without an answer" note: readable, muted, never a paragraph of
+   default browser text inside a bubble. */
+.message-answer .text-muted,
+.message-answer p {
+    color: var(--color-text-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.thinking-details {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-inset);
+    padding: var(--sp-6) var(--sp-10);
+    margin-bottom: var(--sp-8);
+}
+
+.thinking-details summary {
+    cursor: pointer;
+    color: var(--color-text-secondary);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+.thinking-body {
+    color: var(--color-text-muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    margin-top: var(--sp-6);
+}
+
+
+/* --------------------------------------------------------------------------
+   11. LoRA chip
+   --------------------------------------------------------------------------
+   The blend chip carried a 11.2px scale label and a 13x16px remove button, both
+   below the floors the rest of the app follows. The hit area is padded rather
+   than the glyph enlarged, so the chip keeps its compact look on a desktop row.
+   -------------------------------------------------------------------------- */
+
+.lora-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-8);
+    padding: var(--sp-4) var(--sp-8);
+    border-radius: var(--radius-pill);
+    border: 1px solid oklch(from var(--color-accent-arc) l c h / 0.3);
+    background: var(--color-accent-arc-soft);
+    color: var(--color-text-primary);
+}
+
+.lora-chip-name {
+    font-weight: 600;
+}
+
+.lora-chip-scale {
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.lora-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+}
+
+.lora-chip-remove:hover {
+    color: var(--color-accent-coral);
+    border-color: oklch(from var(--color-accent-coral) l c h / 0.35);
+}
+
+
+/* The context banner carries two tones: a summary was stored, or compaction was
+   refused. The refusal must be visible where the user is looking, not only in the
+   history panel (which is a drawer on a phone). */
+.chat-context-banner {
+    border: 1px solid var(--color-border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-inset);
+    color: var(--color-text-secondary);
+    padding: var(--sp-8) var(--sp-12);
+}
+
+.chat-context-banner[data-tone="error"] {
+    border-color: oklch(from var(--color-accent-coral) l c h / 0.35);
+    background: oklch(from var(--color-accent-coral) l c h / 0.1);
+    color: var(--color-text-primary);
+}

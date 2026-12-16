@@ -442,9 +442,71 @@
     }
 
     /**
+     * Wire the theme picker: choose a palette, persist it, keep ARIA honest.
+     *
+     * The chosen name is stored under `arc-runner-theme` and re-applied before
+     * first paint by the inline script in the document head.
+     */
+    function initThemePicker() {
+        const button = document.getElementById('theme-picker');
+        const menu = document.getElementById('theme-menu');
+        if (!button || !menu) return;
+        const options = [...menu.querySelectorAll('[data-theme-choice]')];
+
+        const apply = (theme) => {
+            document.documentElement.setAttribute('data-theme', theme);
+            options.forEach((option) => {
+                option.setAttribute('aria-checked', option.dataset.themeChoice === theme ? 'true' : 'false');
+            });
+            writePref('theme', theme);
+            try {
+                window.localStorage.setItem('arc-runner-theme', theme);
+            } catch (_) {
+                /* Storage blocked: the palette still applies for this session. */
+            }
+        };
+
+        const current = document.documentElement.getAttribute('data-theme') || 'arc';
+        options.forEach((option) => {
+            option.setAttribute('aria-checked', option.dataset.themeChoice === current ? 'true' : 'false');
+            option.addEventListener('click', () => {
+                apply(option.dataset.themeChoice);
+                menu.hidden = true;
+                button.setAttribute('aria-expanded', 'false');
+                button.focus();
+            });
+        });
+
+        button.addEventListener('click', () => {
+            const open = menu.hidden;
+            menu.hidden = !open;
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) {
+                const selected = options.find((option) => option.getAttribute('aria-checked') === 'true');
+                if (selected) selected.focus();
+            }
+        });
+
+        document.addEventListener('click', (event) => {
+            if (menu.hidden) return;
+            if (event.target.closest('#theme-picker') || event.target.closest('#theme-menu')) return;
+            menu.hidden = true;
+            button.setAttribute('aria-expanded', 'false');
+        });
+
+        menu.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') return;
+            menu.hidden = true;
+            button.setAttribute('aria-expanded', 'false');
+            button.focus();
+        });
+    }
+
+    /**
      * Bootstrap the shell once the document is parsed.
      */
     function initShell() {
+        initThemePicker();
         document.querySelectorAll('[data-palette-open], #btn-command-palette').forEach((button) => {
             button.addEventListener('click', openPalette);
         });

@@ -56,6 +56,25 @@
         display: none;
     }
 
+    /* A record is as tall as its content: the desktop 44px row height made the
+       stacked cells overflow and overlap the next record. */
+    .data-table tbody tr {
+        display: block;
+        height: auto !important;
+        min-height: 0 !important;
+        padding-block: var(--sp-8);
+        border-bottom: 1px solid var(--color-border-subtle);
+    }
+
+    .data-table tbody td {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-8);
+        height: auto !important;
+        min-height: 0 !important;
+        padding-block: var(--sp-4);
+    }
+
     .data-table,
     .data-table tbody,
     .data-table tr,
@@ -270,5 +289,557 @@ input[type="radio"] {
 @media (pointer: coarse) {
     .checkbox-inline {
         min-height: var(--touch-target);
+    }
+}
+
+/* ==========================================================================
+   7. Touch tiers: legibility, targets and scroll (<= 1023px)
+   --------------------------------------------------------------------------
+   Library rules applied here (ui-ux-designer agent):
+     - Fitts minimum for touch: 44px, never below.
+     - No text below 12px; the eyebrow scale is a desktop density choice.
+     - No nested scroll traps: a field the user types into must grow.
+     - Nothing may extend past the viewport; grid children get min-width 0.
+   These hold for a tablet as much as for a phone, so they are declared once for
+   every touch width. The phone-only layout lives in section 8.
+   ========================================================================== */
+
+@media (max-width: 1023px) {
+    :root {
+        --text-mobile-floor: 12px;
+        --text-mobile-label: 12.5px;
+    }
+
+    /* --- 7.1 Text floor: every caption, badge and small label is >= 12px --- */
+    .badge,
+    .status-indicator,
+    .pill-label,
+    .hub-row-availability,
+    .hub-row-desc,
+    .card-eyebrow,
+    .chat-status-label,
+    .chat-context-banner,
+    .cap-sep,
+    .metric-label,
+    #gpu-ring-label,
+    #gpu-arch,
+    #gpu-usm-badge,
+    dt,
+    dd,
+    .u-label,
+    .u-text-xs,
+    .u-mono-11,
+    .wizard-num,
+    .wizard-label,
+    .nav-item .nav-label,
+    .page-eyebrow,
+    .section-eyebrow,
+    label,
+    .form-hint,
+    .field-hint,
+    .metric-note,
+    #gpu-vram-text,
+    #gpu-ring-sub,
+    .card-capability,
+    .card-capability *,
+    .progress-labels span,
+    .metric-val,
+    .lora-chip-scale,
+    .lora-chip-name,
+    .ribbon-label,
+    .ribbon-val,
+    .message-meta,
+    .message-meta-dot,
+    .chat-status,
+    .step-desc span,
+    .pairing-step strong,
+    .tab-pane.active span:not([class]),
+    th,
+    .data-table th {
+        font-size: var(--text-mobile-floor) !important;
+        letter-spacing: 0.02em;
+    }
+
+    :is(.btn-sm, .u-btn-pad-sm, .btn.btn-secondary, .btn.btn-primary,
+        .chat-header-actions button, .studio-head-actions button,
+        .lora-subtitle, .lora-empty-hint, .lora-label, .lora-value,
+        .chat-model-note, .pill-count, .studio-hint, .chat-suggestion,
+        .btn-preset, .btn-anchor-preset) {
+        font-size: 13px !important;
+    }
+
+    /* --- 7.2 Touch targets: 44px for everything interactive ---------------
+       This is the final device override layer, so it wins outright. The legacy
+       sheet reaches these controls through ID and two-class selectors
+       (#btn-chat-history, .chat-container .chat-suggestion), and no plain class
+       rule in a later sheet can outrank them. */
+    :is(.btn, .btn-sm, .btn-preset, .btn-anchor-preset, .btn-secondary, .btn-primary,
+        .chat-suggestion, .chat-pill, .history-filter, .wizard-pill, .tab-btn,
+        .subnav-btn, .form-select, .input-select, .form-input, .input-range,
+        .lora-slider, .icon-btn, .nav-item, .slot-btn, .dropzone-box button,
+        .chat-header-actions button, .studio-head-actions button,
+        .lora-chip-remove) {
+        min-height: var(--touch-target) !important;
+    }
+
+    :is(.icon-btn, .btn-icon, .chat-suggestion, .chat-header-actions button,
+        .lora-chip-remove) {
+        min-width: var(--touch-target) !important;
+    }
+
+    /* Range inputs: the track stays thin, the hit area does not. */
+    .input-range,
+    .lora-slider {
+        height: var(--touch-target);
+        padding-block: calc((var(--touch-target) - 6px) / 2);
+    }
+
+    /* --- 7.3 No nested scroll traps --- */
+    .chat-input,
+    .form-input.textarea,
+    .studio-textarea,
+    textarea.chat-input,
+    textarea.form-input {
+        min-height: 96px;
+        max-height: none;
+        overflow-y: hidden;
+        resize: none;
+    }
+
+    .chat-messages,
+    .chat-workspace .chat-messages,
+    .studio-brief-scroll {
+        min-height: 45dvh !important;
+        overflow-y: auto;
+    }
+
+    .chat-telemetry-ribbon {
+        overflow-y: visible !important;
+        height: auto !important;
+        min-height: var(--touch-target);
+    }
+
+    /* --- 7.4 Nothing spills past the viewport --- */
+    .metrics-column,
+    .metric-row,
+    .metric-row > *,
+    .chat-header-actions,
+    .studio-head-actions,
+    .card-header,
+    .hub-row,
+    .data-table td,
+    .progress-labels,
+    .progress-labels > * {
+        min-width: 0;
+    }
+
+    .metric-row {
+        flex-wrap: wrap;
+    }
+
+    .metric-val,
+    .hub-row-desc,
+    .metric-label,
+    #gpu-vram-text,
+    .progress-labels > * {
+        overflow-wrap: anywhere;
+        max-width: 100%;
+    }
+
+    .chat-header-actions,
+    .studio-head-actions {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    /* The speculative pairing flow is a horizontal strip on a desktop; at tablet
+       width its absolutely placed arrows pushed the step notes down onto the
+       batching card below. It stacks instead. */
+    .pairing-flow {
+        flex-direction: column !important;
+        align-items: stretch;
+        gap: var(--sp-12);
+    }
+
+    .pairing-flow .pairing-arrow {
+        transform: rotate(90deg);
+        align-self: center;
+        margin: 0;
+    }
+
+    .pairing-step,
+    .step-desc,
+    .step-desc strong {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+
+    /* Capability chips need a gap around the separator or words collide. */
+    .card-capability,
+    .cap-row,
+    [class*="cap"] .cap-sep {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--sp-6);
+        min-width: 0;
+    }
+
+    .cap-sep {
+        margin: 0;
+        opacity: 0.55;
+    }
+
+    /* --- 7.5 Scroll model on touch --------------------------------------
+       The desktop shell gives panes a fixed height and clips the overflow. On a
+       touch device that hid the studio action bar entirely (primary CTA at
+       y=1039 inside a 558px card). Touch widths therefore scroll the document. */
+    :root,
+    body,
+    body[data-workspace] {
+        height: auto !important;
+        min-height: 100dvh !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+    }
+
+    .app-layout,
+    .app-main,
+    #main-content,
+    .main-content,
+    .tab-pane,
+    .tab-pane.active {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .sidebar {
+        position: fixed;
+    }
+
+    .studio-saas-shell,
+    .studio-stage-panel,
+    .studio-brief-grid,
+    #tab-studio,
+    #tab-chat .chat-container {
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    .studio-stage-actions,
+    .studio-brief-actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        background: var(--color-surface-card);
+        padding-block: var(--sp-8);
+        box-shadow: 0 -8px 16px -12px oklch(0 0 0 / 0.6);
+    }
+
+    .tab-pane.active {
+        padding-bottom: calc(var(--sp-64) + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* ==========================================================================
+   8. Phone-only layout (<= 639px)
+   ========================================================================== */
+
+@media (max-width: 639px) {
+    /* --- 8.1 Studio on a phone: one column, chips wrap, wizard scrolls --- */
+    .studio-header,
+    .studio-header-right,
+    .studio-panel-card,
+    .panel-card-head,
+    .preset-pills,
+    .studio-wizard-pills,
+    .studio-wizard {
+        min-width: 0;
+        flex-wrap: wrap;
+        max-width: 100%;
+    }
+
+    .studio-header-right {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .studio-wizard-pills,
+    .preset-pills {
+        display: flex;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: var(--sp-4);
+    }
+
+    .studio-wizard-pills::-webkit-scrollbar,
+    .preset-pills::-webkit-scrollbar {
+        display: none;
+    }
+
+    .wizard-pill,
+    .btn-preset,
+    .btn-anchor-preset {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+
+    .studio-settings-grid,
+    .studio-brief-grid,
+    .convert-controls-grid,
+    .u-grid-2,
+    .u-grid-auto {
+        grid-template-columns: 1fr !important;
+    }
+
+    .form-group,
+    .studio-stage-actions,
+    .u-row.u-gap-8,
+    .u-row.u-gap-10 {
+        min-width: 0;
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+
+    .form-select,
+    .form-input,
+    .input-select,
+    select,
+    input,
+    textarea {
+        max-width: 100%;
+    }
+
+    :is(.studio-stage-actions, .u-footer-row) > * {
+        flex: 1 1 auto;
+    }
+
+    /* --- 8.2 Tables become stacked records: label above value --- */
+    .data-table thead {
+        display: none;
+    }
+
+    /* A record is as tall as its content: the desktop 44px row height made the
+       stacked cells overflow and overlap the next record. */
+    .data-table tbody tr {
+        display: block;
+        height: auto !important;
+        min-height: 0 !important;
+        padding-block: var(--sp-8);
+        border-bottom: 1px solid var(--color-border-subtle);
+    }
+
+    .data-table tbody td {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-8);
+        height: auto !important;
+        min-height: 0 !important;
+        padding-block: var(--sp-4);
+    }
+
+    /* Ollama row actions: two 44px buttons must fit a 320px phone. */
+    .data-table td[data-label="Actions"] {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-8);
+        min-width: 0;
+    }
+
+    .data-table td[data-label="Actions"] .btn {
+        flex: 1 1 8rem;
+        min-width: 0;
+    }
+}
+
+/* Any finger-driven device, at any width. */
+@media (pointer: coarse) {
+    :is(.btn, .btn-sm, .btn-preset, .btn-anchor-preset, .chat-suggestion, .wizard-pill,
+        .history-filter, .form-select, .input-select, .form-input, .input-range,
+        .icon-btn, .nav-item, .tab-btn, .subnav-btn) {
+        min-height: var(--touch-target);
+    }
+}
+/* ==========================================================================
+   9. Desktop and ultra tiers (>= 1024px)
+   --------------------------------------------------------------------------
+   On a mouse the Fitts minimum is 32px, not 44px, and the eyebrow scale
+   (10.24px, documented in CHROME_SPEC) is a deliberate density choice. What is
+   not deliberate: badges, status pills, history rows and capability chips that
+   were left at 10-11.9px, and small buttons that came out 30x34.
+   ========================================================================== */
+
+/* --- 9.0 A field the user types into grows, at every width -------------- */
+
+textarea.chat-input,
+textarea.form-input,
+.studio-textarea,
+.form-input.textarea {
+    min-height: 96px;
+    max-height: none;
+    overflow-y: hidden;
+    resize: none;
+}
+
+/* --- 9.1 Capability chips never collide, at any width ------------------- */
+
+.card-capability,
+.cap-row {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-6);
+    min-width: 0;
+}
+
+.cap-sep {
+    margin: 0;
+    opacity: 0.55;
+}
+
+@media (min-width: 1024px) {
+    /* --- 9.2 Text floor for real text, eyebrows excluded -------------- */
+    .badge,
+    .status-indicator,
+    .pill-label,
+    .pill-count,
+    .wizard-num,
+    .wizard-label,
+    .hub-row-availability,
+    .hub-row-desc,
+    .history-title,
+    .history-meta,
+    .history-eyebrow,
+    .history-filter,
+    .history-action,
+    #gpu-arch,
+    #gpu-usm-badge,
+    .metric-note,
+    .chat-model-note,
+    .u-mono-11,
+    th,
+    dt,
+    dd {
+        font-size: 12px;
+    }
+
+    .history-title {
+        font-size: 12.5px;
+    }
+
+    /* The legacy sheet reaches several of these through two-class selectors, so
+       the desktop floor is stated as final, exactly like the touch floor. */
+    .badge,
+    .status-indicator,
+    .pill-label,
+    .pill-count,
+    .wizard-num,
+    .history-title,
+    .history-meta,
+    .history-eyebrow,
+    .history-local-note,
+    .chat-context-banner,
+    .chat-status-label,
+    .ribbon-label,
+    .ribbon-val,
+    .cap-sep,
+    .metric-note,
+    th,
+    dt,
+    dd,
+    .tab-pane.active span:not([class]),
+    .chat-header-actions button,
+    .studio-head-actions button,
+    .u-mono-11,
+    .metric-label,
+    .metric-val,
+    .lora-subtitle,
+    .lora-empty-hint,
+    .lora-label,
+    .lora-value,
+    .lora-chip-scale,
+    .lora-chip-name,
+    .message-meta,
+    .message-meta-dot,
+    label[for] {
+        font-size: 12px !important;
+    }
+
+    /* Chat header at a laptop width: the action row no longer fits beside the
+       selectors, so it takes its own line instead of pushing a button off-screen. */
+    .chat-header {
+        flex-wrap: wrap;
+        row-gap: var(--sp-8);
+    }
+
+    .chat-header-actions {
+        flex-basis: 100%;
+        justify-content: flex-end;
+    }
+
+    /* --- 9.3 Mouse-sized targets: 32px minimum ------------------------ */
+    :is(.history-action, .btn-sm, .icon-btn, .chat-anchor-pill, .btn-code-pill,
+        .chat-pill, .pill-count, .tab-btn, .lora-chip-remove) {
+        min-height: 32px;
+        min-width: 32px;
+    }
+
+    /* --- 9.4 Rows that were squeezed at exactly 1024px ---------------- */
+    .chat-header-actions,
+    .chat-suggestions,
+    .studio-head-actions,
+    .studio-stage-actions,
+    .u-footer-row,
+    .card-header,
+    .chat-telemetry-ribbon {
+        flex-wrap: wrap;
+        min-width: 0;
+    }
+
+    .chat-telemetry-ribbon .ribbon-label,
+    .chat-telemetry-ribbon .ribbon-val {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        min-width: 0;
+    }
+
+    .studio-stage-actions {
+        gap: var(--sp-8);
+    }
+
+    .studio-stage-actions > .btn {
+        flex: 0 1 auto;
+        min-width: 0;
+    }
+}
+
+/* --- 9.5 Ultra: wider gutters and a three-column metric strip ---------- */
+
+@media (min-width: 1920px) {
+    :root {
+        --content-pad-inline: var(--sp-32);
+        --card-padding: var(--sp-24);
+    }
+
+    .grid-dashboard {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--sp-24);
+    }
+
+    .metrics-column {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--sp-12);
+    }
+
+    .metric-row {
+        min-width: 0;
+    }
+
+    .page-title {
+        font-size: 2.25rem;
     }
 }
