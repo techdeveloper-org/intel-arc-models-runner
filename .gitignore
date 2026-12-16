@@ -87,3 +87,6 @@ probe_new.json
 
 # Local archive of files removed from git but kept on disk
 .local-archive/
+
+# UI verification evidence (screenshots, JSON reports)
+scratch/uiux/

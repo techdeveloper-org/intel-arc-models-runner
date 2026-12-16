@@ -25,6 +25,7 @@ from arc_runner.server.model_manager import ModelManager
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "src" / "arc_runner" / "server" / "static"
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "src" / "arc_runner" / "server" / "templates"
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture()
@@ -293,3 +294,146 @@ def test_responsive_layer_declares_four_device_tiers() -> None:
     assert 'href="/static/css/responsive.css' in template
     # responsive.css must load after the component sheets so its tiers win
     assert template.index("responsive.css") > template.index("components.css")
+
+
+def test_theme_system_offers_four_selectable_palettes() -> None:
+    """Four complete palettes, a picker, and a pre-paint restore.
+
+    Every theme must set the canvas, the surface ladder, the text ramp and the
+    accent, so switching never leaves a half-themed screen.
+    """
+    css = (STATIC_DIR / "css" / "theme.css").read_text(encoding="utf-8")
+
+    for theme in ("arc", "iris", "ember", "mint"):
+        block = css.split(f'[data-theme="{theme}"]', 1)
+        assert len(block) == 2, f"theme {theme} missing"
+        body = block[1].split("}", 1)[0]
+        for token in (
+            "--color-canvas-base",
+            "--color-surface-card",
+            "--color-text-primary",
+            "--color-text-muted",
+            "--color-accent-arc",
+        ):
+            assert token in body, f"{theme} does not set {token}"
+
+    template = (TEMPLATE_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="theme-picker"' in template
+    assert "data-theme-choice" in template
+    # theme is restored before first paint, so no flash of the wrong palette
+    assert "arc-runner-theme" in template
+    assert template.index("arc-runner-theme") < template.index("/static/css/tokens.css")
+
+    js = (STATIC_DIR / "js" / "shell.js").read_text(encoding="utf-8")
+    assert "initThemePicker" in js
+    assert "arc-runner-theme" in js
+
+
+def test_template_has_no_inline_style_attributes() -> None:
+    """No inline styles in the document, so every screen follows the theme.
+
+    Inline styles cannot be restyled by a palette. The template used 53 of them
+    (some carrying #0071C5 / #00C7FD literals), which is why a theme switch left
+    patches of the old look behind.
+    """
+    template = (TEMPLATE_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'style="' not in template, "inline style attribute found in index.html"
+
+    css = (STATIC_DIR / "css" / "utilities.css").read_text(encoding="utf-8")
+    for literal in ("#0071C5", "#00C7FD", "#00c7fd", "rgba(0,"):
+        assert literal not in css
+    assert "--color-accent-arc" in css
+
+
+def test_stylesheets_load_in_cascade_order() -> None:
+    """Base, then components, then theme, then the responsive layer last.
+
+    chrome.css used to load after responsive.css, so every mobile rule in the
+    responsive layer lost to a desktop-specific rule: the chat suggestions stayed
+    32px and the drawer rows 36px on a phone.
+    """
+    template = (TEMPLATE_DIR / "index.html").read_text(encoding="utf-8")
+    order = [
+        "tokens.css",
+        "style.css",
+        "shell.css",
+        "components.css",
+        "utilities.css",
+        "chrome.css",
+        "theme.css",
+        "responsive.css",
+    ]
+    positions = [template.index(name) for name in order]
+    assert positions == sorted(positions), f"stylesheet order wrong: {order}"
+
+
+def test_mobile_layer_holds_the_phone_contract() -> None:
+    """The compact tier must enforce the four rules the phone audit measures.
+
+    Each rule below was a real defect found by scripts/mobile_audit.py:
+    44px targets (Fitts), a 12px type floor, no clipped nested scrollports, and
+    a document-level scroll model so the primary action can be reached.
+    """
+    css = (STATIC_DIR / "css" / "responsive.css").read_text(encoding="utf-8")
+
+    # 44px touch targets, stated as a token and applied to interactive controls.
+    assert "--touch-target: 44px" in (STATIC_DIR / "css" / "tokens.css").read_text(encoding="utf-8")
+    assert "min-height: var(--touch-target) !important" in css
+
+    # 12px legibility floor for captions, badges and small controls.
+    assert "--text-mobile-floor: 12px" in css
+
+    # Phone scroll model: the document scrolls, panes do not clip content.
+    assert "min-height: 100dvh !important" in css
+    assert "overflow: visible !important" in css
+
+    # Stacked table records must grow with their content.
+    assert ".data-table tbody tr {" in css
+    assert "height: auto !important" in css
+
+    # Touch tiers: legibility and targets cover tablets too, the phone keeps the
+    # stacked layout. Splitting these is what turned 150 tablet defects into 0.
+    touch_block = css.split("@media (max-width: 1023px)", 1)[1].split("@media (max-width: 639px)", 1)[0]
+    assert "--text-mobile-floor: 12px" in touch_block
+    assert "min-height: var(--touch-target) !important" in touch_block
+    phone_block = css.split("@media (max-width: 639px)", 1)[1]
+    assert ".data-table tbody tr {" in phone_block
+    # SVG text belongs to a graphic, not to the body type scale.
+    assert "    text {" not in css
+
+    # Studio action bar stays reachable.
+    assert ".studio-stage-actions" in css
+
+
+def test_desktop_tier_uses_mouse_targets_not_touch_targets() -> None:
+    """Fitts minimum is 32px for a mouse and 44px for a finger.
+
+    The audit takes the minimum from the viewport width; the desktop stylesheet
+    must therefore state 32px rather than inherit the 44px touch rule.
+    """
+    audit = (REPO_ROOT / "scripts" / "mobile_audit.py").read_text(encoding="utf-8")
+    assert "TOUCH_MIN = 44" in audit
+    assert "MOUSE_MIN = 32" in audit
+    assert '"desktop": [(1024, 768)' in audit
+    assert '"ultra": [(1920, 1080)' in audit
+    assert "TOUCH_MIN if touch_device else MOUSE_MIN" in audit
+
+    css = (STATIC_DIR / "css" / "responsive.css").read_text(encoding="utf-8")
+    desktop = css.split("9. Desktop and ultra", 1)[1]
+    assert "min-height: 32px" in desktop
+    assert "--text-mobile-floor" not in desktop  # the mouse tier states 12px itself
+    ultra = css.split("@media (min-width: 1920px)", 1)[1]
+    assert "repeat(3, minmax(0, 1fr))" in ultra
+
+
+def test_audit_ignores_scrolled_content_and_pane_scrolling() -> None:
+    """Two false positives that made the desktop pass noisy.
+
+    Content inside a scroll container has off-screen coordinates, and a pane that
+    scrolls is not a trap: only a field the user types into is.
+    """
+    audit = (REPO_ROOT / "scripts" / "mobile_audit.py").read_text(encoding="utf-8")
+    assert "const inScroller = (el) =>" in audit
+    assert "!inScroller(el)" in audit
+    assert "const field = el.matches('textarea, input, select')" in audit
+    assert ".page-eyebrow, .card-eyebrow, .section-eyebrow, .eyebrow" in audit
