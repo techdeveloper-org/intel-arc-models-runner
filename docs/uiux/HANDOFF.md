@@ -26,7 +26,18 @@ python scripts/live/run_live_video_benchmarks.py --model ltx-video --download
 ```
 
 Source repo is `Lightricks/LTX-Video` (2B, FP16 IR, ~4.2 GB) and the download runs an
-optimum-intel OpenVINO export, so it is a long job (tens of minutes). Once the folder
+optimum-intel OpenVINO export, so it is a long job (tens of minutes).
+
+Blocker found: the export needs `optimum-cli`, which is not installed in this Python
+environment:
+
+```
+RuntimeError: optimum-cli not found. Install it with: pip install optimum[openvino]
+```
+
+So the order is: `pip install optimum[openvino]` (heavy, pulls a matching openvino
+version - check it still matches 2026.5 before exporting), then the download command
+above, then `python scratch/uiux/studio_video_runs.py`. Once the folder
 holds `model_index.json`, rerun:
 
 ```
