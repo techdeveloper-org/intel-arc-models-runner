@@ -669,7 +669,11 @@ function initChatPlayground() {
         if (compactButton) compactButton.disabled = !chat || chat.messages.length < 8 || Boolean(activeController);
         if (contextBanner && chat && chat.summary) {
             contextBanner.textContent = `Context compacted · ${chat.summaryThrough} earlier messages summarized · full transcript kept in this chat`;
+            contextBanner.dataset.tone = 'info';
             contextBanner.classList.remove('hidden');
+        } else if (contextBanner && contextBanner.dataset.tone === 'error') {
+            // A failed compaction must stay on screen until the user acts again;
+            // hiding it here would erase the only visible explanation on a phone.
         } else contextBanner?.classList.add('hidden');
     }
 
@@ -831,9 +835,9 @@ function initChatPlayground() {
             chatModelSelect.replaceChildren(...models.map(model => {
                 const id = model.name || model.model;
                 const details = model.details || {};
-                const size = details.parameter_size ? ` ? ${details.parameter_size}` : '';
+                const size = details.parameter_size ? ` - ${details.parameter_size}` : '';
                 const quant = details.quantization_level && details.quantization_level !== 'unknown'
-                    ? ` ? ${details.quantization_level}` : '';
+                    ? ` - ${details.quantization_level}` : '';
                 const label = id.includes('deepseek-r1') ? `DeepSeek-R1${size} ? reasoning model${quant}` : `${id}${size}${quant}`;
                 return new Option(label, id);
             }));
@@ -906,6 +910,14 @@ function initChatPlayground() {
         imageInput.addEventListener('change', (e) => {
             const file = e.target.files && e.target.files[0];
             if (!file) return;
+            if (imageInput.disabled) {
+                // The control is disabled because image input is not connected to
+                // chat. Showing an attached preview here would claim a capability
+                // the page does not have.
+                imageInput.value = '';
+                currentBase64Image = null;
+                return;
+            }
 
             const reader = new FileReader();
             reader.onload = (event) => {
@@ -1001,7 +1013,7 @@ function initChatPlayground() {
             if (!response.ok) {
                 let detail = '';
                 try { const payload = await response.json(); detail = payload.detail || payload.error || ''; } catch (_) { /* status code is enough */ }
-                assistantMessage.content = `Inference error: HTTP ${response.status}${detail ? ` ? ${detail}` : ''}`;
+                assistantMessage.content = `Inference error: HTTP ${response.status}${detail ? ` - ${detail}` : ''}`;
                 assistantMsgElem.classList.add('is-error');
                 assistantMsgElem.classList.remove('is-streaming');
                 setChatStatus('error', 'Request failed');
@@ -1097,7 +1109,7 @@ function initChatPlayground() {
         }
         const compactLabel = compactButton.textContent;
         compactButton.disabled = true;
-        compactButton.textContent = 'Compacting?';
+        compactButton.textContent = 'Compacting...';
         setChatStatus('busy', 'Optimizing context');
         try {
             const response = await fetch('/api/chat', {
@@ -1132,7 +1144,14 @@ function initChatPlayground() {
             setChatStatus('ready', 'Context optimized');
         } catch (error) {
             setChatStatus('error', 'Context was not changed');
-            storageNotice(`Context compaction failed ? ${error.message}`);
+            storageNotice(`Context compaction failed: ${error.message}`);
+            if (contextBanner) {
+                // The history notice lives in a panel that is hidden on a phone, so
+                // the failure is also shown where the user is looking.
+                contextBanner.textContent = `Context compaction failed: ${error.message}`;
+                contextBanner.dataset.tone = 'error';
+                contextBanner.classList.remove('hidden');
+            }
         } finally {
             compactButton.textContent = compactLabel;
             updateChatActions();
@@ -1831,13 +1850,17 @@ function initLoRAStudio() {
             const resp = await fetch('/api/adapters');
             if (!resp.ok) return;
             const data = await resp.json();
-            const adapters = data.adapters || [];
+            // /api/adapters answers with a list; an older shape wrapped it in an
+            // object. Reading only the wrapper left the drawer permanently empty
+            // even when adapters were installed.
+            const adapters = Array.isArray(data) ? data : (data.adapters || []);
 
             loraSelect.innerHTML = '<option value="">-- Select LoRA Adapter --</option>';
             adapters.forEach(ad => {
+                const adapterName = ad.name || ad.adapter_id;
                 const opt = document.createElement('option');
-                opt.value = ad.name;
-                opt.textContent = `${ad.name} (r=${ad.rank || 16}, α=${ad.alpha || 32})`;
+                opt.value = adapterName;
+                opt.textContent = `${adapterName} (r=${ad.rank || 16}, α=${ad.alpha || 32})`;
                 loraSelect.appendChild(opt);
             });
         } catch (err) {

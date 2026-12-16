@@ -273,28 +273,77 @@ def _templated_generate_prompt(request: Any, manager: ModelManager) -> str:
     return templated if templated is not None else request.prompt
 
 
-class _ChatOutputParser:
-    """Separate DeepSeek reasoning and answer text across arbitrary stream chunks."""
+_ZERO_WIDTH = dict.fromkeys(map(ord, "​‌‍‎‏⁠﻿"), None)
 
-    def __init__(self, model_id: str) -> None:
-        self._reasoning_model = "deepseek" in model_id.lower()
+
+def _strip_zero_width(text: str) -> str:
+    """Remove invisible joiners so a marker can be matched on its letters.
+
+    The model does not emit the same zero-width character the template writes, so a
+    literal prefix test misses the opening marker and the reasoning block leaks into
+    the answer bubble.
+    """
+    return text.translate(_ZERO_WIDTH)
+
+
+class _ChatOutputParser:
+    """Separate reasoning and answer text across arbitrary stream chunks.
+
+    The marker uses a zero-width space, and a model cannot be trusted to announce
+    that it reasons: Qwen3 emits the same markers as DeepSeek while its identifier
+    says nothing about it. The first chunk therefore decides.
+    """
+
+    THINK_OPEN = "<think>"
+    THINK_CLOSE = "</think>"
+
+    def __init__(self, model_id: str, *, pre_opened: bool = False) -> None:
+        self._reasoning_model = pre_opened or "deepseek" in model_id.lower()
         self._in_thinking = self._reasoning_model
         self._pending = ""
+        self._inspected = self._reasoning_model
 
     def feed(self, text: str, *, final: bool = False) -> Dict[str, str]:
+        """Split one chunk into reasoning and answer text."""
+        text = _strip_zero_width(text)
+        if not self._inspected:
+            head = (self._pending + text).lstrip()
+            if head.startswith(self.THINK_OPEN):
+                self._reasoning_model = True
+                self._in_thinking = True
+                self._pending = ""
+                self._inspected = True
+                return self.feed(head[len(self.THINK_OPEN):], final=final)
+            if self.THINK_OPEN.startswith(head):
+                self._pending = head
+                return {"thinking": "", "content": ""}
+            self._inspected = True
+            self._pending = ""
+            text = head
         if not self._reasoning_model:
             return {"thinking": "", "content": text}
 
         data = self._pending + text
         self._pending = ""
         output = {"thinking": "", "content": ""}
-        marker = "</think>"
+        marker = self.THINK_CLOSE
+
+        if not self._in_thinking and marker in data:
+            # The chat template already opened the thinking block in the prompt, so
+            # the model emits only the closing marker. Everything before it is
+            # reasoning, not answer text.
+            end = data.find(marker)
+            output["thinking"] = data[:end]
+            output["content"] = data[end + len(marker):].lstrip()
+            self._reasoning_model = True
+            self._inspected = True
+            return output
 
         if self._in_thinking:
             end = data.find(marker)
             if end >= 0:
                 output["thinking"] = data[:end]
-                output["content"] = data[end + len(marker):].lstrip("\r\n ")
+                output["content"] = data[end + len(marker):].lstrip()
                 self._in_thinking = False
             elif final:
                 output["thinking"] = data
@@ -308,9 +357,9 @@ class _ChatOutputParser:
         return output
 
 
-def _split_chat_output(text: str, model_id: str) -> Dict[str, str]:
+def _split_chat_output(text: str, model_id: str, *, pre_opened: bool = False) -> Dict[str, str]:
     """Parse a complete model result into optional thinking and answer fields."""
-    parser = _ChatOutputParser(model_id)
+    parser = _ChatOutputParser(model_id, pre_opened=pre_opened)
     return parser.feed(text, final=True)
 
 
@@ -631,7 +680,13 @@ async def chat(
 
         async def chat_ndjson_generator() -> AsyncIterator[str]:
             tokens_generated = 0
-            output_parser = _ChatOutputParser(request.model)
+            reasoning_open = False
+            if _strip_zero_width(chat_prompt).rstrip().endswith(_ChatOutputParser.THINK_OPEN):
+                # The template has already opened the reasoning block, so the first
+                # token is reasoning. Knowing this before generation is the only way
+                # to keep it out of the answer bubble.
+                reasoning_open = True
+            output_parser = _ChatOutputParser(request.model, pre_opened=reasoning_open)
             try:
                 async for kind, payload in events:
                     if await raw_request.is_disconnected():
