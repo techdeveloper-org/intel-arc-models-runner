@@ -437,3 +437,19 @@ def test_audit_ignores_scrolled_content_and_pane_scrolling() -> None:
     assert "!inScroller(el)" in audit
     assert "const field = el.matches('textarea, input, select')" in audit
     assert ".page-eyebrow, .card-eyebrow, .section-eyebrow, .eyebrow" in audit
+
+
+def test_accessibility_fixes_are_kept() -> None:
+    """Muted tone clears Lc 60 on the card surface and controls carry labels."""
+    theme = (STATIC_DIR / "css" / "theme.css").read_text(encoding="utf-8")
+    assert "--color-text-muted: oklch(0.74 0.018 258)" in theme
+    assert "--color-text-muted: oklch(0.745 0.022 288)" in theme
+    # Text on an accent fill is the canvas colour, stated as a contrast guarantee.
+    assert "color: var(--color-canvas-base) !important;" in theme
+    template = (TEMPLATE_DIR / "index.html").read_text(encoding="utf-8")
+    for label in ('aria-label="LoRA adapter"', 'aria-label="Benchmark model"',
+                  'aria-label="Benchmark device"', 'aria-label="Benchmark runs"'):
+        assert label in template
+    audit = (REPO_ROOT / "scripts" / "a11y_audit.py").read_text(encoding="utf-8")
+    assert "oklch_to_srgb" in audit
+    assert "shows no focus indicator" in audit

@@ -91,7 +91,7 @@
 }
 
 .status-indicator.online {
-    background: oklch(0.75 0.18 150 / 0.12);
+    background: oklch(0.75 0.18 150 / 0.14);
     color: var(--color-accent-emerald);
     border: 1px solid oklch(0.75 0.18 150 / 0.28);
 }
@@ -105,7 +105,7 @@
 }
 
 .progress-bar-bg {
-    background: var(--color-surface-inset);
+    background: var(--color-surface-inset) !important;
 }
 
 .speedup-badge {
@@ -191,7 +191,7 @@
     --color-surface-elevated: oklch(0.215 0.017 265);
     --color-text-primary: oklch(0.965 0.006 250);
     --color-text-secondary: oklch(0.785 0.016 258);
-    --color-text-muted: oklch(0.72 0.018 258);
+    --color-text-muted: oklch(0.74 0.018 258);
     --color-accent-arc: oklch(0.795 0.125 235);
     --color-accent-arc-soft: oklch(0.795 0.125 235 / 0.14);
     --color-accent-arc-glow: oklch(0.82 0.13 235 / 0.22);
@@ -207,7 +207,7 @@
     --color-surface-elevated: oklch(0.212 0.025 292);
     --color-text-primary: oklch(0.965 0.008 290);
     --color-text-secondary: oklch(0.79 0.02 288);
-    --color-text-muted: oklch(0.725 0.022 288);
+    --color-text-muted: oklch(0.745 0.022 288);
     --color-accent-arc: oklch(0.755 0.145 292);
     --color-accent-arc-soft: oklch(0.755 0.145 292 / 0.16);
     --color-accent-arc-glow: oklch(0.78 0.15 292 / 0.24);
@@ -223,7 +223,7 @@
     --color-surface-elevated: oklch(0.219 0.02 55);
     --color-text-primary: oklch(0.965 0.008 70);
     --color-text-secondary: oklch(0.79 0.018 65);
-    --color-text-muted: oklch(0.73 0.02 65);
+    --color-text-muted: oklch(0.74 0.02 65);
     --color-accent-arc: oklch(0.79 0.14 70);
     --color-accent-arc-soft: oklch(0.79 0.14 70 / 0.15);
     --color-accent-arc-glow: oklch(0.81 0.14 70 / 0.22);
@@ -239,7 +239,7 @@
     --color-surface-elevated: oklch(0.218 0.024 175);
     --color-text-primary: oklch(0.968 0.008 170);
     --color-text-secondary: oklch(0.79 0.02 172);
-    --color-text-muted: oklch(0.73 0.022 172);
+    --color-text-muted: oklch(0.74 0.022 172);
     --color-accent-arc: oklch(0.80 0.13 168);
     --color-accent-arc-soft: oklch(0.80 0.13 168 / 0.15);
     --color-accent-arc-glow: oklch(0.82 0.13 168 / 0.22);
@@ -596,4 +596,52 @@ input.lora-slider {
     border-color: oklch(from var(--color-accent-coral) l c h / 0.35);
     background: oklch(from var(--color-accent-coral) l c h / 0.1);
     color: var(--color-text-primary);
+}
+
+
+/* --------------------------------------------------------------------------
+   12. Text on an accent fill
+   --------------------------------------------------------------------------
+   The accent is a light colour (L 0.755-0.80). Near-white text on it measures
+   APCA Lc 29; the canvas colour on the same fill measures Lc 75. Primary buttons
+   and the pairing-step badge inherited the light text token from a legacy rule,
+   so the fix is to state the dark colour on the fill and on its children.
+   -------------------------------------------------------------------------- */
+
+.btn-primary,
+.btn-primary:hover,
+.btn-primary:focus-visible,
+.btn-primary span,
+.btn-primary svg,
+.btn-primary path,
+.step-num,
+.wizard-pill.active .wizard-num,
+.wizard-pill[aria-current="step"] .wizard-num,
+.wizard-pill.completed .wizard-num,
+.badge-intel-emphasis {
+    /* A contrast guarantee, so it is stated as final: legacy rules reach these
+       through ID and three-class selectors. */
+    color: var(--color-canvas-base) !important;
+}
+
+.btn-primary svg [stroke] {
+    stroke: var(--color-canvas-base);
+}
+
+.btn-primary svg [fill] {
+    fill: var(--color-canvas-base);
+}
+
+.step-num {
+    background: var(--color-accent-arc) !important;
+}
+
+.wizard-pill.active .wizard-num,
+.wizard-pill[aria-current="step"] .wizard-num {
+    background: var(--color-accent-arc) !important;
+}
+
+/* An inactive step sits on a dark pill, so its number stays light. */
+.wizard-pill:not(.active):not([aria-current="step"]):not(.completed):not([data-complete="true"]) .wizard-num {
+    color: var(--color-text-secondary) !important;
 }

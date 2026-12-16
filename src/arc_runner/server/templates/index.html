@@ -440,7 +440,7 @@
                                 <span class="lora-subtitle">Zero-Recompile Dynamic Weight Blending</span>
                             </div>
                             <div class="lora-controls">
-                                <select id="lora-select" class="form-select lora-select">
+                                <select id="lora-select" class="form-select lora-select" aria-label="LoRA adapter">
                                     <option value="">-- Select LoRA Adapter --</option>
                                 </select>
                                 <div class="lora-scale-container">
@@ -1038,7 +1038,7 @@
                     <div class="benchmark-controls-row">
                         <div class="form-group">
                             <label>Model:</label>
-                            <select id="bench-model-select" class="form-select">
+                            <select id="bench-model-select" class="form-select" aria-label="Benchmark model">
                                 <option value="llama-3.2-3b">Llama-3.2-3B (INT4)</option>
                                 <option value="qwen-2.5-7b">Qwen-2.5-7B (INT4)</option>
                                 <option value="deepseek-r1-1.5b">DeepSeek-R1-1.5B (INT4)</option>
@@ -1046,7 +1046,7 @@
                         </div>
                         <div class="form-group">
                             <label>Target Silicon:</label>
-                            <select id="bench-device-select" class="form-select">
+                            <select id="bench-device-select" class="form-select" aria-label="Benchmark device">
                                 <option value="GPU">Intel Arc GPU (XMX Matrix)</option>
                                 <option value="NPU">Intel AI Boost NPU (5W)</option>
                                 <option value="CPU">Intel Core Ultra CPU</option>
@@ -1054,7 +1054,7 @@
                         </div>
                         <div class="form-group">
                             <label>Iterations (n):</label>
-                            <input type="number" id="bench-runs" class="form-input" value="5" min="3" max="20">
+                            <input type="number" id="bench-runs" class="form-input" value="5" min="3" max="20" aria-label="Benchmark runs">
                         </div>
                     </div>
                     <div id="bench-results" class="bench-results-area">

@@ -31,6 +31,13 @@ All four clear the thresholds the chrome layer already uses (accent and muted te
 >= 60 Lc for small labels, primary text >= 75). No palette was shipped on taste
 alone.
 
+## Follow-up from the accessibility pass
+
+`--color-text-muted` measured Lc 59.2 on the *card* surface (the earlier reading was
+against the canvas), just under the floor. Lightness was raised to 0.74 (arc),
+0.745 (iris) and 0.740 (ember, mint) using `ui_math.apca_lc`, which puts the card
+reading at Lc >= 62. Details in `ACCESSIBILITY.md`.
+
 ## Fixed in this pass
 
 | Was | Now |
