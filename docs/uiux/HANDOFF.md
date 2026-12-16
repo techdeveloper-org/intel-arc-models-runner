@@ -35,9 +35,24 @@ environment:
 RuntimeError: optimum-cli not found. Install it with: pip install optimum[openvino]
 ```
 
-So the order is: `pip install optimum[openvino]` (heavy, pulls a matching openvino
-version - check it still matches 2026.5 before exporting), then the download command
-above, then `python scratch/uiux/studio_video_runs.py`. Once the folder
+Status of that install: optimum 2.3.1, optimum-intel 2.4.0 and diffusers 0.43.0 are
+now installed and openvino stayed at 2026.5.0 (openvino-genai 2026.5.0.0 intact).
+
+Remaining blocker, measured: this machine has a **second site-packages tree at
+`C:\Lib\site-packages` that shadows the Python 313 one** (`sys.path` order puts it
+before `C:\Python313\Lib\site-packages`). `optimum-cli` there raises
+`ImportError: cannot import name 'resolve_revision' from 'huggingface_hub'`, so the
+LTX export dies before downloading.
+
+Two clean ways forward:
+- export inside a fresh venv (`python -m venv D:envs\ltx`), install
+  `optimum[openvino] diffusers` there and run `optimum-cli export openvino --model
+  Lightricks/LTX-Video --task text-to-video D:/ai-models/arc-runner/ltx-video`;
+- or repair the shadowed tree (`pip install -U --target C:\Lib\site-packages
+  huggingface_hub`) and confirm nothing else imports from it.
+
+After the export produces `model_index.json`, run
+`python scratch/uiux/studio_video_runs.py` and add the reading to MEDIA_RUNS.md. Once the folder
 holds `model_index.json`, rerun:
 
 ```
