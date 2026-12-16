@@ -51,6 +51,26 @@ Two clean ways forward:
 - or repair the shadowed tree (`pip install -U --target C:\Lib\site-packages
   huggingface_hub`) and confirm nothing else imports from it.
 
+### Progress on the venv route (measured)
+
+`D:envs\ltx` exists (~7 GB) and the repo is fully downloaded and cached at
+`D:i-models\hf\huggingface\hub\models--Lightricks--LTX-Video` (27 GB, all
+variants of the repo, so a retry does not re-download).
+
+Three real failures were cleared in the venv, and one remains:
+
+1. `huggingface-hub` had to be `<1.0` (diffusers requirement) - done, 0.36.x.
+2. `option[openvino]` needed `diffusers` 0.32.2 (0.39/0.43 ship an LTX pipeline that
+   cannot resolve the T5 tokenizer component) plus `sentencepiece` - done,
+   `LTXPipeline` imports cleanly now.
+3. **Open failure**: the export process segfaults while loading the checkpoint
+   shards ("Loading checkpoint shards 0/4"), before any OpenVINO model is written.
+   Nothing reached `D:i-modelsrc-runner\ltx-video` (0 B).
+   Suggested next probes: run the same load with `torch_dtype=float16` outside
+   optimum (to see whether it is memory pressure on the 16 GB host or a
+   torch/tokenizers ABI problem), and check `D:envs\ltx` torch build
+   (`pip show torch`).
+
 After the export produces `model_index.json`, run
 `python scratch/uiux/studio_video_runs.py` and add the reading to MEDIA_RUNS.md. Once the folder
 holds `model_index.json`, rerun:
