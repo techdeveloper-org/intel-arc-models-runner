@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arc Runner studio - verification status</title>
+<style>
+  :root{--ink:#0a0b0f;--graphite:#0e1015;--slate:#141821;--line:rgba(255,255,255,.08);
+    --paper:#f2f5fa;--mist:#9aa3b2;--arc:#4cc2ff;--emerald:#34d399;--coral:#fb7185;--amber:#f5a524;--iris:#a78bfa;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--ink);color:var(--paper);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;padding:32px 24px 64px}
+  .wrap{max-width:1200px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+  h1{font-family:"Space Grotesk",Inter,sans-serif;font-size:clamp(25px,1.5rem+1vw,36px);letter-spacing:-.035em;line-height:1.08}
+  h2{font-family:"Space Grotesk",Inter,sans-serif;font-size:18px;letter-spacing:-.02em;margin-bottom:14px}
+  .eyebrow{font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mist);font-weight:600}
+  .sub{color:var(--mist);font-size:14px;max-width:78ch;margin-top:8px}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+  .pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:rgba(255,255,255,.03);
+    border-radius:999px;padding:6px 14px;font-size:12px;color:var(--mist);font-family:ui-monospace,monospace}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--emerald);box-shadow:0 0 10px var(--emerald)}
+  section{background:var(--graphite);border:1px solid var(--line);border-radius:16px;padding:24px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-family:ui-monospace,monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mist);font-weight:500}
+  td.num{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+  code{font:12px ui-monospace,monospace;color:var(--arc)}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .kpi div{background:var(--slate);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .kpi b{display:block;font-family:"Space Grotesk",Inter,sans-serif;font-size:26px;letter-spacing:-.02em}
+  .kpi span{font-size:12px;color:var(--mist)}
+  .ok{color:var(--emerald)}
+  ul{list-style:none;display:flex;flex-direction:column;gap:9px;font-size:13.5px}
+  li{display:flex;gap:10px}
+  li::before{content:"";flex:0 0 auto;width:6px;height:6px;margin-top:8px;border-radius:50%;background:var(--arc)}
+  .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px}
+  .themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  .swatch-card{background:var(--slate);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;gap:12px;align-items:center}
+  .swatch{width:34px;height:34px;border-radius:50%;flex:0 0 auto;border:1px solid rgba(255,255,255,.18)}
+  .swatch-card b{display:block;font-size:13.5px;font-family:"Space Grotesk",Inter,sans-serif}
+  .swatch-card span{font-size:11.5px;color:var(--mist);font-family:ui-monospace,monospace}
+  footer{color:var(--mist);font-size:12px;text-align:center;font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">intel-arc-models-runner &middot; studio</div>
+      <h1>Layout, palettes and chat states: all measured</h1>
+      <p class="sub">Har number ya DOM geometry se hai, ya OCR box se, ya asli model call se. Jahan reading nahi thi wahan "not verified" likha hai.</p>
+    </div>
+    <span class="pill"><span class="dot"></span>576 checks &middot; 0 issues</span>
+  </header>
+
+  <section>
+    <h2>Verification stack</h2>
+    <div class="kpi">
+      <div><b class="ok">126</b><span>tier checks (14 viewports x 9 routes)</span></div>
+      <div><b class="ok">504</b><span>matrix checks (x 4 palettes)</span></div>
+      <div><b class="ok">2,323</b><span>OCR text boxes read</span></div>
+      <div><b class="ok">6</b><span>chat states x 4 viewports</span></div>
+    </div>
+    <table style="margin-top:16px">
+      <thead><tr><th>Pass</th><th>Scope</th><th>Before</th><th>Now</th></tr></thead>
+      <tbody>
+        <tr><td>Phone tier</td><td>320, 360, 390, 414 x 9 routes</td><td class="num">74</td><td class="num ok">0</td></tr>
+        <tr><td>Tablet tier</td><td>600, 768, 820, 834 x 9 routes</td><td class="num">150</td><td class="num ok">0</td></tr>
+        <tr><td>Desktop tier</td><td>1024, 1280, 1366, 1440 x 9 routes</td><td class="num">173</td><td class="num ok">0</td></tr>
+        <tr><td>Ultra tier</td><td>1920, 2560 x 9 routes</td><td class="num">-</td><td class="num ok">0</td></tr>
+        <tr><td>Cross-tier matrix</td><td>14 viewports x 4 palettes x 9 routes</td><td class="num">56</td><td class="num ok">0</td></tr>
+        <tr><td>Chat states (no model, discovery failure, streaming, stop, reasoning only, error)</td><td>4 viewports, real engine</td><td class="num">-</td><td class="num ok">0</td></tr>
+        <tr><td>LoRA blend, image attach honesty, compaction chain + failures</td><td>2 viewports, real adapter and model</td><td class="num">-</td><td class="num ok">0</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Chat, driven with the real engine</h2>
+    <table>
+      <thead><tr><th>Surface</th><th>How it was driven</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>Streaming</td><td>qwen3-0.6b-int4-ov on GPU</td><td>first token 4.7 s desktop / 0.4 s phone; status Generating -&gt; Answering</td></tr>
+        <tr><td>Stop</td><td>stop pressed mid-stream</td><td>status Stopped, partial text kept, "Generation stopped."</td></tr>
+        <tr><td>Error</td><td>a model name the server does not have</td><td>HTTP 404 message, is-error bubble, coral tone</td></tr>
+        <tr><td>Reasoning only</td><td>num_predict lowered to 10</td><td>thinking block + note "finished its reasoning without returning a separate answer"</td></tr>
+        <tr><td>Reasoning split</td><td>fixed in _ChatOutputParser</td><td>raw think tag no longer reaches the bubble (zero-width marker normalised, pre-opened prompt detected)</td></tr>
+        <tr><td>LoRA blend</td><td>real PEFT adapter, zero B matrices (112 tensors, 1.85 MB)</td><td>chip appears, request carries adapters: [{name, scale: 1}], remove works</td></tr>
+        <tr><td>Image attachment</td><td>input disabled by design</td><td>disabled + wired note + no preview after a forced attach</td></tr>
+        <tr><td>Compaction</td><td>seeded 10-12 message chat, real model call</td><td>7.1 s desktop / 4.9 s phone; banner "6 earlier messages summarized"</td></tr>
+        <tr><td>Compaction chain</td><td>second click</td><td>"Recent context is already compact", no second model call</td></tr>
+        <tr><td>Compaction failures</td><td>empty summary, HTTP 500</td><td>"Context was not changed" + visible coral banner, stored summary untouched</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Defects this pass found (all fixed)</h2>
+    <div class="two">
+      <ul>
+        <li><b>Reasoning leak:</b> raw think tag in the answer bubble for Qwen3 - splitter ran for deepseek only, and the model's zero-width character differed from the template's.</li>
+        <li><b>Adapter drawer always empty:</b> /api/adapters returns a list, the UI read <code>data.adapters</code>.</li>
+        <li><b>LoRA chip:</b> 11.2px scale label, 13x16 remove button.</li>
+        <li><b>Image preview for a disabled input:</b> forced attach showed a preview the feature cannot honour.</li>
+      </ul>
+      <ul>
+        <li><b>Compaction banner under 12px</b> on every tier.</li>
+        <li><b>Compaction failure invisible on a phone:</b> it went to the history panel, which is a drawer there; now also shown in the chat banner with a coral tone, and it survives the repaint.</li>
+        <li><b>Mojibake:</b> "HTTP 404 ? Model", "Model ? Q4_K_M", "Compacting?".</li>
+        <li><b>State colours:</b> caret, error bubble and status dots carried legacy literals.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <h2>Measurement honesty</h2>
+    <table>
+      <thead><tr><th>False positive</th><th>Asli baat</th><th>Fix</th></tr></thead>
+      <tbody>
+        <tr><td>OCR: ink at the right edge</td><td>telemetry ribbon is a horizontal scroller by design</td><td><code>--ignore-edge</code> for screens with a scroller, documented</td></tr>
+        <tr><td>OCR: title clipped</td><td>glyph starts at x=14, the polygon said x=1</td><td>edge check reads pixels</td></tr>
+        <tr><td>Audit: scroll container trap</td><td>a scrolling pane is normal</td><td>only fields can be traps</td></tr>
+        <tr><td>Audit: text overlap</td><td>content inside a scroller has off-screen coordinates</td><td>scrolled content exempt</td></tr>
+        <tr><td>VLM: invented "Dedicated Memory: 7 GB"</td><td>the value is not in the screenshot</td><td>numbers only from DOM, OCR or result files</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Palettes and tiers</h2>
+    <div class="themes">
+      <div class="swatch-card"><span class="swatch" style="background:#4cc2ff"></span><div><b>Arc cyan</b><span>accent Lc 75.5</span></div></div>
+      <div class="swatch-card"><span class="swatch" style="background:#a78bfa"></span><div><b>Iris violet</b><span>accent Lc 66.1</span></div></div>
+      <div class="swatch-card"><span class="swatch" style="background:#f0b429"></span><div><b>Ember amber</b><span>accent Lc 72.2</span></div></div>
+      <div class="swatch-card"><span class="swatch" style="background:#3ddc97"></span><div><b>Mint green</b><span>accent Lc 77.6</span></div></div>
+    </div>
+    <p class="sub" style="margin-top:14px">Fitts minimum 44px touch / 32px mouse, 12px type floor, colour budget 14 per screen. Model weights on D: through junctions, C: 19 GB free.</p>
+  </section>
+
+  <section>
+    <h2>Still not verified</h2>
+    <ul>
+      <li>Real devices: Chromium emulation with touch and DPR 2 only, no iOS Safari or Android Chrome.</li>
+      <li>Compaction inside a <em>streaming</em> turn, and a summary chain longer than two steps.</li>
+      <li>LoRA quality: the fixture's B matrices are zero, so it proves plumbing, not learning.</li>
+      <li>Image attachment is disabled by design until a vision path is wired into chat.</li>
+      <li>Cloud vision helper is gated for this account (<code>image_input_not_allowed</code>); a local VLM and OCR stand in.</li>
+    </ul>
+  </section>
+
+  <footer>docs/uiux/{MOBILE,TABLET,DESKTOP,MATRIX,THEMES,THEME_AUDIT,CHAT_STATES,CHAT_ADVANCED}.md &middot; docs/{VISION_LOCAL,VISION_OPTIONS,MODEL_STORAGE}.md &middot; scripts/{mobile_audit,tier_matrix,read_screen_text,describe_image}.py</footer>
+</div>
+</body>
+</html>

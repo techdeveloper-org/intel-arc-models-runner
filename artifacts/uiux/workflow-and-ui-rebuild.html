@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent workflow map and UI rebuild results</title>
+<style>
+  :root{
+    --bg:#0b0d12; --panel:#12151c; --card:#171b24; --line:rgba(255,255,255,.08);
+    --text:#f2f5fa; --muted:#9aa4b2; --arc:#38bdf8; --emerald:#34d399; --coral:#fb7185; --amber:#fbbf24;
+    --r:12px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:radial-gradient(1100px 520px at 80% -10%,rgba(56,189,248,.10),transparent 70%),var(--bg);
+    color:var(--text);font:15px/1.55 "Plus Jakarta Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+    padding:32px 24px 64px}
+  .wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+  h1{font-size:clamp(24px,1.4rem+1vw,34px);letter-spacing:-.02em;line-height:1.15}
+  .eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .sub{color:var(--muted);font-size:14px;max-width:72ch;margin-top:8px}
+  .pill{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:rgba(255,255,255,.03);
+    border-radius:999px;padding:4px 12px;font-size:12px;color:var(--muted)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--emerald);box-shadow:0 0 10px var(--emerald)}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px}
+  h2{font-size:18px;letter-spacing:-.01em;margin-bottom:4px}
+  .hint{color:var(--muted);font-size:13px;margin-bottom:16px}
+  .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:12px}
+  .stage{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .stage .n{font:600 11px/1 ui-monospace,monospace;color:var(--arc);letter-spacing:.08em}
+  .stage h3{font-size:14px;margin:8px 0 6px;font-weight:650}
+  .stage p{font-size:12.5px;color:var(--muted)}
+  .stage .who{margin-top:10px;font:12px ui-monospace,monospace;opacity:.85}
+  .gate{border-color:rgba(52,211,153,.35)} .gate .n{color:var(--emerald)}
+  .stop{border-color:rgba(251,113,133,.35)} .stop .n{color:var(--coral)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+  code{font:12px ui-monospace,monospace;color:var(--arc)}
+  .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+  .kpi div{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+  .kpi b{display:block;font-size:22px;font-weight:700}
+  .kpi span{font-size:12px;color:var(--muted)}
+  .good{color:var(--emerald)} .bad{color:var(--coral)}
+  ul{list-style:none;display:flex;flex-direction:column;gap:8px;font-size:13px}
+  li{display:flex;gap:10px;align-items:flex-start}
+  li::before{content:"";flex:0 0 auto;width:6px;height:6px;margin-top:7px;border-radius:50%;background:var(--arc)}
+  footer{color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">claude-global-library &rarr; intel-arc-models-runner</div>
+      <h1>Workflow map + UI rebuild results</h1>
+      <p class="sub">Functionality pehle map ki, phir agents/skills ke workflow ke hisaab se design decisions liye, phir measure karke build kiya. Har number Playwright se napa gaya hai, 1440x900, 1366x768 aur 390x844 par.</p>
+    </div>
+    <span class="pill"><span class="dot"></span>Vanilla stack &middot; 187 tests green</span>
+  </header>
+
+  <section>
+    <h2>1. Kaun pehle chalta hai (master pipeline)</h2>
+    <p class="hint">Decision tree agents chunta hai, orchestrator ek persona inject karta hai, aur har phase ek gate par rukta hai.</p>
+    <div class="flow">
+      <div class="stage stop"><div class="n">PRE-FLIGHT</div><h3>Human answers</h3><p>Stack, surface, dark mode, motion, 3D. Blocking.</p><div class="who">you + orchestrator</div></div>
+      <div class="stage"><div class="n">STEP 0</div><h3>Knowledge graph load</h3><p>Master KG, domain KG, 23-node decision tree.</p><div class="who">knowledge-graph/_master</div></div>
+      <div class="stage"><div class="n">STEP 0.05</div><h3>Dispatch contract</h3><p>Persona injection + mandatory skill reads.</p><div class="who">general-purpose + N skills</div></div>
+      <div class="stage"><div class="n">STEP 2-3</div><h3>Complexity + domains</h3><p>Solo / Squad / Enterprise, then agent selection.</p><div class="who">patterns.json &rarr; agents.json</div></div>
+      <div class="stage"><div class="n">STEP 4</div><h3>Math routing</h3><p>Har spacing, type, contrast, motion number math authority se.</p><div class="who">ui-ux-mathematics-engineer</div></div>
+      <div class="stage gate"><div class="n">STEP 6-7</div><h3>Context + anti-hallucination</h3><p>Context plan pehle, phir prompt. Koi invented number nahi.</p><div class="who">context-engineering + hallucination-detector</div></div>
+      <div class="stage"><div class="n">STEP 9-10</div><h3>Squad lead + phases</h3><p>A &rarr; A.5 &rarr; B &rarr; C &rarr; D &rarr; E &rarr; F, gate owners ke saath.</p><div class="who">app-squad-lead</div></div>
+      <div class="stage gate"><div class="n">STEP 13</div><h3>Prompt bundle + live list</h3><p>Compliance gate, ek task per component, phir execution.</p><div class="who">prompt generation expert</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Functionality breakdown (jo map kiya)</h2>
+    <table>
+      <thead><tr><th>Screen</th><th>Ek kaam</th><th>Panels</th><th>Measured problem (before)</th></tr></thead>
+      <tbody>
+        <tr><td>Cockpit</td><td>Silicon zinda hai proof karo</td><td>GPU, NPU, speculative, batching</td><td class="bad">211 px / 382 px page scroll</td></tr>
+        <tr><td>Chat</td><td>Local model se baat</td><td>history, header, log, telemetry, composer, LoRA</td><td class="bad">Send button 1366x768 par off-screen</td></tr>
+        <tr><td>Studio</td><td>Brief se final video</td><td>3-step wizard + telemetry</td><td class="bad">Primary action y=766 (mobile 1325)</td></tr>
+        <tr><td>Audio</td><td>Speech in/out</td><td>STT, TTS, telemetry, preview</td><td>2 primary buttons, chips 24 px</td></tr>
+        <tr><td>Vision</td><td>Image + video gen</td><td>image params, video params, 2 outputs</td><td>primary action 765 px down at 768</td></tr>
+        <tr><td>Ollama &amp; GGUF</td><td>Models inspect, GGUF convert</td><td>list, inspector, modal</td><td>24 inline styles</td></tr>
+        <tr><td>Model Hub</td><td>Model machine par lao</td><td>5 curated cards</td><td class="bad">723 px scroll, 5 identical primaries</td></tr>
+        <tr><td>Benchmarks</td><td>Machine naapo</td><td>run + results</td><td>clean</td></tr>
+        <tr><td>Embeddings</td><td>NPU par vectors compare</td><td>inputs + result</td><td>clean</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Design decisions (A / B / C scored, winner implemented)</h2>
+    <div class="two">
+      <ul>
+        <li><b>A minimal</b> - height calc badlo, padding ghatao. Measured numbers fix, chrome change hote hi toot jaata.</li>
+        <li><b>B restructure</b> - shell height ka owner hai: chat/studio viewport lete hain, main scroll band, pane flex column. Density tokens se, per-screen pixel se nahi.</li>
+        <li><b>C convention</b> - desktop ML consoles jaisa: full-height chat with pinned composer, dense monitoring grid, sticky run action.</li>
+        <li><b>Winner: B + C.</b> Hub ke liye B (list restructure), targets/duplication ke liye A.</li>
+      </ul>
+      <div class="kpi">
+        <div><b>9</b><span>screens mapped</span></div>
+        <div><b>~90</b><span>controls in inventory</span></div>
+        <div><b>14</b><span>API endpoints behind them</span></div>
+        <div><b>8</b><span>gates per component</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. Results (measured)</h2>
+    <div class="kpi">
+      <div><b class="good">211&rarr;3</b><span>cockpit scroll px @1440x900</span></div>
+      <div><b class="good">382&rarr;21</b><span>cockpit scroll px @1366x768</span></div>
+      <div><b class="good">723&rarr;0</b><span>hub scroll px</span></div>
+      <div><b class="good">0</b><span>chat scroll, all sizes</span></div>
+      <div><b class="good">0</b><span>controls under 28 px</span></div>
+      <div><b class="good">0</b><span>console errors, 3 viewports</span></div>
+    </div>
+    <table style="margin-top:16px">
+      <thead><tr><th>Change</th><th>Kya hua</th><th>Ab kaisa hai</th></tr></thead>
+      <tbody>
+        <tr><td>Chat / Studio viewport model</td><td><code>body[data-workspace]</code> + flex pane</td><td>composer aur step action viewport ke andar, page scroll 0</td></tr>
+        <tr><td>Cockpit density</td><td>gauges 130&rarr;108/88 px, metric rows token padding, slot sheet apne panel me scroll</td><td>GPU/NPU row bina scroll ke upar</td></tr>
+        <tr><td>Model Hub list</td><td>card grid &rarr; ek row per model, secondary action</td><td>page par ek hi accent, 5 model ek screen me</td></tr>
+        <tr><td>Run actions</td><td>run buttons sticky dock me</td><td>Generate/Render/Transcribe hamesha reachable</td></tr>
+        <tr><td>Targets</td><td>chips/pills min-height 32 px</td><td>koi control 28 px se chhota nahi</td></tr>
+        <tr><td>Feedback</td><td>native <code>alert()</code> &rarr; toast stack (tone-aware)</td><td>koi blocking dialog nahi</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Honest residuals</h2>
+    <ul>
+      <li>Cockpit 1366x768 par 21 px scroll karta hai - ek metric row delete kiye bina isse aur nahi ghata sakte.</li>
+      <li>Phone par studio step body apne panel me scroll karta hai (nested scrollport me sticky inert hai); page scroll 0 rehta hai.</li>
+      <li>Studio, Ollama aur Hub me purane inline <code>style=</code> attributes bache hain - wo <code>app.js</code> render karta hai, shell nahi.</li>
+    </ul>
+  </section>
+
+  <footer>Source: docs/uiux/FUNCTION_MAP.md, docs/uiux/AGENT_WORKFLOW.md, tests/test_studio_shell_ui.py</footer>
+</div>
+</body>
+</html>
