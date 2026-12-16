@@ -98,3 +98,24 @@ and add the reading to `docs/uiux/MEDIA_RUNS.md`.
   fields).
 - Numbers never come from a vision-language model; only from the DOM, OCR boxes or
   result files.
+
+## Video: latest probe results (all measured, in order)
+
+1. `LTXPipeline.from_pretrained('Lightricks/LTX-Video', dtype=float16)` in
+   `D:\venvs\ltx` **does** load, at ~4 minutes per shard (4 shards, ~16 min total).
+   So the pipeline itself is fine; the failure is elsewhere and time/memory bound.
+2. A detached `optimum-cli export openvino` (PowerShell Start-Process, hidden window,
+   own logs in `scratch/logs/ltx_detached_*.log`) failed within ~4 minutes with
+   `TypeError: expected str, bytes or os.PathLike object, not NoneType` inside
+   `diffusers\models\model_loading_utils.py:157 load_state_dict`. That points at a
+   missing/None file path while diffusers resolves the cached snapshot - most likely
+   because the previous killed load left the HF snapshot in a partial state (the
+   27 GB cache under `models--Lightricks--LTX-Video` was written across two attempts).
+
+Recommended next step (not yet done): delete that one cache folder and re-fetch with
+`huggingface_hub.snapshot_download('Lightricks/LTX-Video', local_dir=...)` in one
+uninterrupted detached run with `hf_xet` installed (`pip install hf_xet`) so the files
+land quickly and completely, then export from that local_dir with
+`optimum-cli export openvino --model <local_dir> --task text-to-video <dest>`.
+Run it detached (PowerShell Start-Process or a scheduled task), because a tool-call
+kill is what interrupted the two earlier attempts.
