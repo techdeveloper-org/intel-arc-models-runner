@@ -43,3 +43,37 @@ the measurement was early.
 - Video generation (`/api/vision/generate-video`, model `ltx-video`): not run, it
   produces a multi-megabyte clip and was out of scope for this pass.
 - Studio's script/storyboard generation.
+
+## Studio storyboard (real run)
+
+`python scratch/uiux/studio_video_runs.py --skip-video`
+
+| Reading | Value |
+|---|---|
+| wall time | 61.4 s |
+| scene cards rendered | 2, count pill reads "2" |
+| first scene title | "Segment 1: Create a 20-second tech e..." |
+| first narration | "Welcome to part 1. Today we explore..." |
+| page errors | none |
+
+The storyboard comes from the local model through `/v1/studio/plan`; the cards, the
+count pill and the editable title/narration fields all filled in.
+
+## Video generation: blocked by an incomplete model on this machine
+
+`models/ltx-video` exists but does not contain `model_index.json`, so the engine
+refuses it:
+
+```
+ModelLoadError: Failed to load video model at 'D:\ai-models\arc-runner\ltx-video'
+on device 'GPU': Check 'file.is_open()' failed ... Failed to open
+"D:\ai-models\arc-runner\ltx-video\model_index.json"
+```
+
+That is an honest machine state, not a UI defect: the pane sent the request, the
+worker ran, and the error surfaced. To verify video the model folder needs to be
+completed (or re-downloaded with `local_dir` like the other weights).
+
+Two capture notes: the video sub-pane is hidden until its subnav button is pressed
+(`#btn-subnav-vid`), and a second run on the same port fails with WinError 10048
+until the first server exits.
