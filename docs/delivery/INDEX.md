@@ -2,7 +2,7 @@
 doc_id: DOC-INDEX
 title: Delivery document index
 stage: all
-version: 1.56.0
+version: 1.57.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -17,7 +17,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | doc_id | Title | Version | Status | Stage | Path |
 |:--|:--|:--|:--|:--|:--|
 | DOC-DECISION-LOG | Decision log | 1.20.0 | draft | all | DECISION_LOG.md |
-| DOC-RESUME | Resume checkpoint | 1.41.0 | draft | all | RESUME.md |
+| DOC-RESUME | Resume checkpoint | 1.42.0 | draft | all | RESUME.md |
 | DOC-TRACEABILITY | Finding to requirement to code to test traceability | 1.8.0 | draft | all | TRACEABILITY.md |
 | DOC-SA-STAGE | Slice S-A - remove fabricated values | 1.0.0 | draft | S-A | stages/S-A-honesty/STAGE.md |
 | DOC-SB-STAGE | Slice S-B - native memory safety | 1.0.0 | draft | S-B | stages/S-B-memory-safety/STAGE.md |
@@ -45,7 +45,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | DOC-R09-REVIEW | R09 - Level Zero / Sysman / OpenVINO device handling: second opinion | 1.0.0 | draft | S-G | reviews/R09_gpu_driver_second_opinion.md |
 | DOC-R10-REVIEW | R10 Release-readiness review for v0.2.0 (nothing tagged, published or pushed) | 1.0.0 | draft | S-G | reviews/R10_release_readiness.md |
 | DOC-R07-REVIEW | R07 Faithfulness audit of repository claims | 1.0.0 | draft | S-G | reviews/R07_faithfulness_audit.md |
-| DOC-INDEX | Delivery document index | 1.56.0 | draft | all | INDEX.md |
+| DOC-INDEX | Delivery document index | 1.57.0 | draft | all | INDEX.md |
 
 ## Revision history
 | Version | Date | Author | What changed | Why | Commit |
@@ -107,3 +107,4 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | 1.54.0 | 2026-12-17 | CLI session | Update DOC-RESUME to v1.39.0 | session 2026-12-17 part 3: ARC_THINKING governs plain chat, 34-36x wall-time cut, caches moved to D | pending |
 | 1.55.0 | 2026-12-17 | CLI session | Update DOC-RESUME to v1.40.0 | session 2026-12-17 part 4: Claude Code end-to-end verified on qwen3-4b | pending |
 | 1.56.0 | 2026-12-17 | CLI session | Update DOC-RESUME to v1.41.0 | session 2026-12-17 part 5: measured token log, multi-turn verified | pending |
+| 1.57.0 | 2026-12-17 | CLI session | Update DOC-RESUME to v1.42.0 | session 2026-12-17 part 6: library-agent bridge, effort and multi-agent measurements | pending |

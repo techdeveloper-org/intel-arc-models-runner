@@ -261,3 +261,32 @@ Small models often ignore the format or produce bad arguments (UNVERIFIED for th
 - The exact wording Claude Code recognises for automatic compaction after a context-length 400.
 - The quality of tool calling for any model here, and time to first token with Claude Code's system prompt on any hardware.
 - Real-model streaming behaviour: tests use fake engines; the OpenVINO engine's stream was not exercised through this route.
+
+
+## Running claude-global-library agents on the runner
+
+`scripts/run-library-agent.sh --agent <name> --library <library dir> -- <claude args>` flattens a
+library agent for a local session: the agent body becomes `--append-system-prompt`, the
+front-matter tools become `--tools`/`--allowedTools` (internet-dependent tools are dropped with a
+note), and the session starts inside the library so skills stay reachable through Read/Glob/Grep.
+Verified end to end on qwen3-4b: the tax-optimizer-agent answered the 80C question correctly
+(₹1,50,000 old regime; not allowed in the new regime), 121.6 s warm.
+
+**Measured on effort levels (qwen3-4b, iGPU).** `low` is the working default: correct answers,
+~2 min per grounded turn. `medium` hung past 700 s without emitting a first turn (uninvestigated);
+`high` behaved like `low` but no better. Use `low`.
+
+**Measured on skill grounding.** The library's SKILL.md files are ~36 KB (~10k tokens). After a
+full `Read` of one, the next turn's long-context prefill degraded to ~20 tok/s and ran past
+9 minutes - the 32768 window plus iGPU prefill cannot carry a full skill per turn. The working
+pattern is Grep: the agent grepped `80C` inside the skill and answered from the matched lines
+(274 s total, correct, quoted line). Prompt agents to Grep, never full-Read a skill.
+
+**Measured on a two-agent file-handoff workflow (low effort).** The plumbing worked: agent 1
+wrote `step1_regime.md`, agent 2 read it. Quality did not survive the 4B model: step 1 listed a
+home-loan interest deduction under Section 80C (should be 24(b)), typed ₹25,00,000 for a ₹25,000
+80D premium, put 80CCD(1B) in the new regime (it does not belong there), and produced
+internally inconsistent totals; agent 2 answered in text and never wrote its output file. Honest
+verdict: local 4B agents are fine for single focused questions with grounded retrieval, and not
+yet trustworthy for unsupervised multi-agent tax arithmetic. A larger model (qwen3-8b measured
+5.5 min per agent turn on this iGPU) or human review of every number is required.

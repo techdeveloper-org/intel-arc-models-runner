@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.41.0
+version: 1.42.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,23 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-17/18 (CLI, part 6) — issue #42: library-agent bridge, effort matrix, multi-agent quality
+
+New `scripts/run-library-agent.sh` flattens a claude-global-library agent onto the runner
+(front-matter tools minus web tools become the tool list, body becomes the system prompt, session
+starts inside the library). Red-first tests in `tests/test_claude_code_launcher.py`. Verified:
+tax-optimizer-agent on qwen3-4b answered the 80C question correctly in 121.6 s.
+
+Measured: effort `low` is the only reliable level (medium hung >700 s before a first turn);
+library SKILL.md files are ~36 KB, and a full Read degrades the next turn's prefill to ~20 tok/s
+(>9 min) - Grep-then-answer is the working grounding pattern (274 s, correct). A two-agent
+file-handoff workflow ran end to end but the 4B model's tax arithmetic failed audit (wrong
+sections, a ₹25,00,000 typo for ₹25,000, 80CCD(1B) placed in the new regime, inconsistent totals;
+agent 2 never wrote its file). Honest verdict recorded in docs/claude-code.md: single grounded
+questions work, unsupervised multi-agent arithmetic does not.
+
+Not done: qwen3-8b agent runs for quality comparison; medium-effort hang root cause; a guided
+prompt pack that forces Grep grounding.
 ## Session 2026-12-17 (CLI, part 5) — issue #42: measured token visibility, multi-turn tools verified
 
 The multi-turn agentic run worked in one pass: qwen3-4b emitted Write, Edit and Read tool_use
@@ -601,3 +618,4 @@ python scripts/validate_bench_json.py
 | 1.39.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 3 revision history row added | delivery checks require a row per version | pending |
 | 1.40.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 4: Claude Code end-to-end verified on qwen3-4b, Anthropic no-tool path templated | Claude Code against the runner was the biggest unknown | pending |
 | 1.41.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 5: measured token log on the Anthropic route, multi-turn tools verified | token counts were invisible at the boundary | pending |
+| 1.42.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 6: library-agent bridge, effort matrix, multi-agent quality verdict | global library agents had no local path | pending |

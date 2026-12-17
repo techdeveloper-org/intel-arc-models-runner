@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -392,3 +393,68 @@ def test_bash_launcher_shouldSendAClaudeModelIdToTheClient() -> None:
 
     assert fields.get("CLAUDE_MODEL") == "claude-sonnet-4-5"
     assert "claude-sonnet-4-5=qwen-2.5-coder-3b" in fields.get("MODEL_ALIASES", "")
+
+
+LIBRARY_AGENT_SCRIPT = REPO_ROOT / "scripts" / "run-library-agent.sh"
+
+
+def test_library_agent_script_is_clean_sh() -> None:
+    """Verify the library-agent bridge exists, decodes as UTF-8 without BOM, and parses as POSIX sh."""
+    assert LIBRARY_AGENT_SCRIPT.is_file(), "Missing library agent bridge script"
+    raw = LIBRARY_AGENT_SCRIPT.read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf"), "Unexpected UTF-8 BOM in the bridge script"
+    raw.decode("utf-8")
+    result = subprocess.run(["sh", "-n", str(LIBRARY_AGENT_SCRIPT)], capture_output=True, text=True)
+    assert result.returncode == 0, f"sh -n failed: {result.stderr}"
+
+
+def test_library_agent_shouldFlattenFrontMatterAndDropWebTools(tmp_path: Path) -> None:
+    """The bridge must turn one agent.md into a flattened session: tools minus web tools, body as system prompt."""
+    lib = tmp_path / "library"
+    agent_dir = lib / "agents" / "demo-agent"
+    agent_dir.mkdir(parents=True)
+    (agent_dir / "agent.md").write_text(
+        "---\n"
+        "name: demo-agent\n"
+        'description: "demo"\n'
+        "tools: [Read, Glob, Grep, Write, WebFetch, WebSearch]\n"
+        "model: sonnet\n"
+        "---\n"
+        "\n"
+        "# Demo Agent\n\nBODY-MARKER-CONTENT\n",
+        encoding="utf-8",
+    )
+
+    out_dir = tmp_path / "fake_out"
+    out_dir.mkdir()
+    fake_bin = tmp_path / "fake_bin"
+    fake_bin.mkdir()
+    fake_claude = fake_bin / "claude"
+    fake_claude.write_text(
+        '#!/bin/sh\npwd > "$FAKE_OUT_DIR/cwd.txt"\nprintf \'%s\n\' "$@" > "$FAKE_OUT_DIR/args.txt"\n',
+        encoding="utf-8",
+    )
+    fake_claude.chmod(0o755)
+
+    env = dict(os.environ)
+    env["PATH"] = str(fake_bin) + os.pathsep + env.get("PATH", "")
+    env["FAKE_OUT_DIR"] = str(out_dir)
+
+    result = subprocess.run(
+        ["sh", str(LIBRARY_AGENT_SCRIPT), "--agent", "demo-agent", "--library", str(lib),
+         "--", "-p", "hello"],
+        capture_output=True, text=True, env=env, timeout=60,
+    )
+    assert result.returncode == 0, f"bridge failed: {result.stderr}"
+
+    lines = (out_dir / "args.txt").read_text(encoding="utf-8").splitlines()
+    assert "--tools" in lines and "Read,Glob,Grep,Write" in lines, f"tools missing or web tools kept: {lines}"
+    assert "WebFetch" not in lines and "WebSearch" not in lines
+    assert "--append-system-prompt" in lines
+    assert "BODY-MARKER-CONTENT" in "\n".join(lines), "agent body did not reach the system prompt"
+
+    cwd = (out_dir / "cwd.txt").read_text(encoding="utf-8").strip()
+    # sh prints its pwd in the shell's own path style, so compare the final directory name
+    assert Path(cwd.replace("\\", "/")).name == "library", f"session must start inside the library, saw {cwd}"
+
+    assert "dropped 2 internet-dependent tool(s)" in result.stderr
