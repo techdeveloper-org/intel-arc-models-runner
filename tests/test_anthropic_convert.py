@@ -531,3 +531,23 @@ def test_parse_tool_calls_shouldAcceptJsonWithRawNewlinesInAString() -> None:
     segments = parse_tool_calls(text, WRITE_NAMES)
     assert segments is not None and segments[0].name == "Write"
     assert segments[0].input["content"] == "def mean(v):" + newline + "    return sum(v) / len(v)"
+
+
+def test_build_prompt_no_tools_still_uses_engine_template_hook_with_empty_tools() -> None:
+    """A no-tool Anthropic request must still reach the model's own template, with the env thinking decision.
+
+    The old path fell through to static ChatML with no thinking decision, so Qwen3 rendered its
+    template default (thinking on) for Claude Code's plain turns: measured at tens of seconds per
+    answer and truncated outputs.
+    """
+    seen: Dict[str, Any] = {}
+
+    class Hooked:
+        def render_chat_with_tools(self, messages: List[Dict[str, str]], tools: List[Dict[str, Any]]) -> str:
+            seen.update(messages=messages, tools=tools)
+            return "TEMPLATED"
+
+    parsed = parse_messages_request(_payload(system="S"))
+
+    assert build_prompt(Hooked(), parsed) == "TEMPLATED"
+    assert seen["tools"] == []

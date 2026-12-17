@@ -214,16 +214,15 @@ def build_prompt(engine: Any, parsed: ParsedRequest) -> str:
         str: Prompt text.
     """
     tools = [] if parsed.tool_choice_none else parsed.tools
-    if tools:
-        hook = getattr(engine, "render_chat_with_tools", None)
-        if callable(hook):
-            function_tools = [
-                {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
-                for t in tools
-            ]
-            rendered = hook(_chat_messages(parsed.system, parsed.messages), function_tools)
-            if rendered is not None:
-                return str(rendered)
+    hook = getattr(engine, "render_chat_with_tools", None)
+    if callable(hook):
+        function_tools = [
+            {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
+            for t in tools
+        ]
+        rendered = hook(_chat_messages(parsed.system, parsed.messages), function_tools)
+        if rendered is not None:
+            return str(rendered)
     system = parsed.system
     if tools:
         instruction = render_tools_instruction(tools)

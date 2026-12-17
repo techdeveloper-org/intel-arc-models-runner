@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.39.0
+version: 1.40.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,28 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-17 (CLI, part 4) — issue #42: Claude Code end-to-end VERIFIED on a local model
+
+Claude Code 2.1.336 headless (`-p`, `--output-format stream-json`) ran against `arc-runner serve`
+with qwen3-4b on the Arc iGPU and completed an agentic file creation: the model emitted a
+`tool_use: Write` block, Claude Code executed it, and the file content verified on disk
+(`D:/tmp/cc_e2e/hello.txt`). The earlier "the model picks a path Claude Code refuses" gap did not
+reproduce with the trimmed launcher flow.
+
+Measured: cold first turn 140.2 s (full system-prompt prefill), next turn 3.6 s with the same
+prefix (GPU prefix caching), warm full task 9 s. The Anthropic no-tool render path now also uses
+the engine template hook with the thinking decision (red-first test in
+`tests/test_anthropic_convert.py`), so `/v1/messages` answers clean without a thought block.
+
+Requirements observed: `ARC_MODEL_ALIASES` must be set when the server is started outside the
+launcher (otherwise `claude-sonnet-4-5` 404s); `ARC_CONTEXT_WINDOW=32768` sat boundary-close to
+Claude Code's trimmed prompt (one run passed, the next hit "Prompt is too long" - the prompt size
+varies with dynamic sections); headless mode needs `--allowedTools` or Write stops at the
+permission prompt. Fidelity note: the 4B model added a trailing period to the exact requested
+text. `docs/claude-code.md` status updated from UNVERIFIED to measured.
+
+Not done: multi-turn agentic sessions (the 22k-prompt turn cost question), qwen3-8b as the agent
+model, and a fix for the boundary-close context window.
 ## Session 2026-12-17 (CLI, part 3) — issue #42: ARC_THINKING now governs plain chat, 34-36x wall-time cut
 
 The local eval battery measured qwen3 thinking blocks burning the answer budget on plain chat:
@@ -567,3 +589,4 @@ python scripts/validate_bench_json.py
 | 1.37.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 2: video quality measured with a local VLM inspection script, card defaults and 8n+1 frame options, route engine reuse | the first clips were mush; make the pane produce a usable clip | pending |
 | 1.38.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 3: ARC_THINKING governs plain chat (34-36x wall-time cut on qwen3), compile and pip caches moved to D | thinking blocks burned the answer budget on plain chat | pending |
 | 1.39.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 3 revision history row added | delivery checks require a row per version | pending |
+| 1.40.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 4: Claude Code end-to-end verified on qwen3-4b, Anthropic no-tool path templated | Claude Code against the runner was the biggest unknown | pending |
