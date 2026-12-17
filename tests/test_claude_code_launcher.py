@@ -247,12 +247,14 @@ def test_powershell_launcher_passes_prompt_trimming_flags() -> None:
     assert '"--mcp-config", $McpConfig' in text
 
 
-def test_launchers_do_not_pass_unsupported_serve_device_flag() -> None:
-    """``arc-runner serve`` has no --device option; passing it stops the server before it starts."""
+def test_launchers_shouldPassTheDeviceThroughTheEnvironmentNotAServeFlag() -> None:
+    """``arc-runner serve`` has no --device option; the device travels as ARC_DEFAULT_DEVICE."""
     ps_text = PS1_SCRIPT.read_text(encoding="utf-8")
     sh_text = SH_SCRIPT.read_text(encoding="utf-8")
-    assert '"--device"' not in ps_text
-    assert "--device" not in sh_text
+    assert '"--device", $Device' not in ps_text
+    assert 'serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" --device' not in sh_text
+    assert 'ARC_DEFAULT_DEVICE="$RESOLVED_DEVICE"' in sh_text
+    assert '$env:ARC_DEFAULT_DEVICE = "$Device"' in ps_text
 
 
 def test_bash_launcher_syntax_valid() -> None:
@@ -361,3 +363,32 @@ def test_powershell_launcher_shouldExposeContextWindowAndAliases() -> None:
     assert "claude-sonnet-4-5=$Model" in text
     assert "[int]$StartupTimeoutSeconds = 180," in text
     assert "-Environment @{" not in text, "PS 5.1 has no -Environment parameter"
+
+
+def test_bash_launcher_shouldDefaultToTheComposedGpuCpuDevice() -> None:
+    """Prefill is the bottleneck; GPU+CPU measured 3.3x the GPU alone on an 8.4k prompt."""
+    assert _dry_run("qwen-2.5-coder-3b").get("DEVICE") == "HETERO:GPU,CPU"
+
+
+def test_bash_launcher_shouldAcceptADeviceOverride() -> None:
+    """A user with an NPU can ask for a different composition without editing the script."""
+    assert _dry_run("qwen-2.5-coder-3b", "--device", "MULTI:GPU,NPU").get("DEVICE") == "MULTI:GPU,NPU"
+
+
+def test_powershell_launcher_shouldExposeTheComposedDevice() -> None:
+    """The Windows launcher carries the same default and the same override."""
+    text = PS1_SCRIPT.read_text(encoding="utf-8")
+
+    assert '[string]$Device = "HETERO:GPU,CPU",' in text
+    assert '$env:ARC_DEFAULT_DEVICE = "$Device"' in text
+
+
+def test_bash_launcher_shouldSendAClaudeModelIdToTheClient() -> None:
+    """Claude Code refuses an unknown model id, so the client id must be Claude-shaped.
+
+    The local model is selected by the alias the launcher exports, not by the id in ``--model``.
+    """
+    fields = _dry_run("qwen-2.5-coder-3b")
+
+    assert fields.get("CLAUDE_MODEL") == "claude-sonnet-4-5"
+    assert "claude-sonnet-4-5=qwen-2.5-coder-3b" in fields.get("MODEL_ALIASES", "")

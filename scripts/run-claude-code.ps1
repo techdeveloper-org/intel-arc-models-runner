@@ -24,6 +24,7 @@ param(
     [string]$McpConfig = "",
     [int]$StartupTimeoutSeconds = 180,
     [int]$ContextWindow = 0,
+    [string]$Device = "HETERO:GPU,CPU",
     [switch]$StartServer,
     [switch]$DryRun,
     [switch]$Help,
@@ -52,6 +53,7 @@ Options:
   -McpConfig <path>              Optional MCP config JSON; without it no MCP servers are loaded
   -StartupTimeoutSeconds <n>     Wait timeout for -StartServer health check (default: 180)
   -ContextWindow <n>             ARC_CONTEXT_WINDOW for the server (default: read from model metadata)
+  -Device <spec>                 ARC_DEFAULT_DEVICE for the server (default: HETERO:GPU,CPU)
   -StartServer                   Start arc-runner serve automatically and stop it on exit
   -DryRun                        Validate server and print isolated launch configuration without starting claude
   -Help                          Show this help message
@@ -89,7 +91,7 @@ if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($HaikuModel)) {
-    $resolvedHaikuModel = $Model
+    $resolvedHaikuModel = "claude-3-5-haiku-20241022"
 } else {
     $resolvedHaikuModel = $HaikuModel
 }
@@ -142,6 +144,9 @@ if ($resolvedContextWindow -le 0) {
 $resolvedModelAliases = "claude-sonnet-4-5=$Model,claude-3-5-haiku-20241022=$Model,claude-sonnet-4-5-20250929=$Model"
 $env:ARC_CONTEXT_WINDOW = "$resolvedContextWindow"
 $env:ARC_MODEL_ALIASES = "$resolvedModelAliases"
+$env:ARC_DEFAULT_DEVICE = "$Device"
+$resolvedClaudeModel = "claude-sonnet-4-5"
+$env:ANTHROPIC_MODEL = "$resolvedClaudeModel"
 
 $startedServerProcess = $null
 $tempSettingsPath = $null
@@ -202,7 +207,7 @@ try {
     $isolatedEnv = [ordered]@{
         ANTHROPIC_BASE_URL                       = $resolvedBaseUrl
         ANTHROPIC_AUTH_TOKEN                     = "local"
-        ANTHROPIC_MODEL                          = $Model
+        ANTHROPIC_MODEL                          = $resolvedClaudeModel
         ANTHROPIC_DEFAULT_HAIKU_MODEL            = $resolvedHaikuModel
         CLAUDE_CODE_MAX_OUTPUT_TOKENS            = "$MaxTokens"
         CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS   = "1"
@@ -233,6 +238,8 @@ try {
         Write-Output "TEMP_SETTINGS=$tempSettingsPath"
         Write-Output "CONTEXT_WINDOW=$resolvedContextWindow"
     Write-Output "MODEL_ALIASES=$resolvedModelAliases"
+    Write-Output "DEVICE=$Device"
+    Write-Output "CLAUDE_MODEL=$resolvedClaudeModel"
     Write-Output "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true"
         exit 0
     }
@@ -248,14 +255,14 @@ try {
 
     Write-Host "Launching Claude Code (isolated local session)" -ForegroundColor Cyan
     Write-Host "  Endpoint : $resolvedBaseUrl" -ForegroundColor Gray
-    Write-Host "  Model    : $Model (Haiku: $resolvedHaikuModel)" -ForegroundColor Gray
+    Write-Host "  Model    : $Model as $resolvedClaudeModel (Haiku: $resolvedHaikuModel)" -ForegroundColor Gray
     Write-Host "  Project  : $resolvedProjectDir" -ForegroundColor Gray
     Write-Host "  Tools    : $Tools (effort: $Effort, MCP servers: disabled unless -McpConfig)" -ForegroundColor Gray
     Write-Host "  Login    : Existing ~/.claude login/config remains untouched" -ForegroundColor Green
 
     $launchArgs = @(
         "--settings", $tempSettingsPath,
-        "--model", $Model,
+        "--model", $resolvedClaudeModel,
         "--strict-mcp-config",
         "--tools", $Tools,
         "--effort", $Effort,

@@ -30,6 +30,8 @@ from arc_runner.engine.vision_engine import VisionEngine
 
 logger = get_logger("server.model_manager")
 
+DEFAULT_DEVICE_ENV = "ARC_DEFAULT_DEVICE"
+
 
 MODEL_ALIASES_ENV = "ARC_MODEL_ALIASES"
 
@@ -215,6 +217,25 @@ class ModelManager:
             kv_precision=os.environ.get(KV_PRECISION_ENV, "").strip(),
         )
 
+    @staticmethod
+    def _apply_default_device(device: str) -> str:
+        """Replace the GPU default with the configured default device, when one is set.
+
+        Launchers set ``ARC_DEFAULT_DEVICE`` so a model runs across the Arc GPU and the CPU by
+        default. An explicit non-GPU request is never rewritten.
+
+        Args:
+            device: Device requested by the caller.
+
+        Returns:
+            str: The configured default device when the caller kept the GPU default, otherwise the
+                caller's device unchanged.
+        """
+        if device.strip().upper() != "GPU":
+            return device
+        override = os.environ.get(DEFAULT_DEVICE_ENV, "").strip()
+        return override or device
+
     def get_or_load_engine(
         self,
         model_id: str,
@@ -239,6 +260,7 @@ class ModelManager:
             ModelNotFoundError: When target or draft model directory does not exist.
             ModelLoadError: When compilation on target hardware fails.
         """
+        device = self._apply_default_device(device)
         cache_key = f"{model_id}:{device}:{draft_model_id or 'none'}:{draft_device}:{gamma}"
 
         with self._lock:

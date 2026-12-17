@@ -20,6 +20,7 @@ STARTUP_TIMEOUT="180"
 START_SERVER="false"
 DRY_RUN="false"
 CONTEXT_WINDOW=""
+DEVICE="HETERO:GPU,CPU"
 CLAUDE_ARGS=()
 
 print_usage() {
@@ -41,6 +42,7 @@ Options:
   --mcp-config <path>       Optional MCP config JSON; without it no MCP servers are loaded
   --startup-timeout <sec>   Wait timeout for --start-server health check (default: 180)
   --context-window <n>      ARC_CONTEXT_WINDOW for the server (default: read from model metadata)
+  --device <spec>           ARC_DEFAULT_DEVICE for the server (default: HETERO:GPU,CPU, 3.3x faster prefill)
   --start-server            Start arc-runner serve automatically and stop it on exit
   --dry-run                 Validate server and print isolated launch configuration
   -h, --help                Show this help message
@@ -112,6 +114,10 @@ while [[ $# -gt 0 ]]; do
       CONTEXT_WINDOW="${2:?Missing value for --context-window}"
       shift 2
       ;;
+    --device)
+      DEVICE="${2:?Missing value for --device}"
+      shift 2
+      ;;
     --start-server)
       START_SERVER="true"
       shift
@@ -143,7 +149,7 @@ else
 fi
 
 if [[ -z "$HAIKU_MODEL" ]]; then
-  RESOLVED_HAIKU_MODEL="$MODEL"
+  RESOLVED_HAIKU_MODEL="claude-3-5-haiku-20241022"
 else
   RESOLVED_HAIKU_MODEL="$HAIKU_MODEL"
 fi
@@ -178,6 +184,8 @@ resolve_context_window() {
 
 RESOLVED_CONTEXT_WINDOW="$(resolve_context_window)"
 RESOLVED_MODEL_ALIASES="claude-sonnet-4-5=${MODEL},claude-3-5-haiku-20241022=${MODEL},claude-sonnet-4-5-20250929=${MODEL}"
+RESOLVED_DEVICE="${DEVICE}"
+RESOLVED_CLAUDE_MODEL="claude-sonnet-4-5"
 
 SERVER_PID=""
 TEMP_SETTINGS=""
@@ -213,9 +221,9 @@ if [[ "$DRY_RUN" != "true" ]] && ! check_health; then
   fi
 
   if command -v arc-runner >/dev/null 2>&1; then
-    ARC_CONTEXT_WINDOW="$RESOLVED_CONTEXT_WINDOW" ARC_MODEL_ALIASES="$RESOLVED_MODEL_ALIASES"       arc-runner serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
+    ARC_CONTEXT_WINDOW="$RESOLVED_CONTEXT_WINDOW" ARC_MODEL_ALIASES="$RESOLVED_MODEL_ALIASES" ARC_DEFAULT_DEVICE="$RESOLVED_DEVICE"       arc-runner serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
   elif command -v python3 >/dev/null 2>&1; then
-    ARC_CONTEXT_WINDOW="$RESOLVED_CONTEXT_WINDOW" ARC_MODEL_ALIASES="$RESOLVED_MODEL_ALIASES"       python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
+    ARC_CONTEXT_WINDOW="$RESOLVED_CONTEXT_WINDOW" ARC_MODEL_ALIASES="$RESOLVED_MODEL_ALIASES" ARC_DEFAULT_DEVICE="$RESOLVED_DEVICE"       python3 -m arc_runner.cli.main serve --host "$HOST_ADDR" --port "$PORT" --default-model "$MODEL" >/dev/null 2>&1 &
   else
     echo "Error: Neither 'arc-runner' nor 'python3' was found in PATH." >&2
     exit 1
@@ -243,7 +251,7 @@ fi
 
 TEMP_SETTINGS="$(mktemp "${TMPDIR:-/tmp}/arc-claude-settings.XXXXXX.json")"
 cat >"$TEMP_SETTINGS" <<EOF
-{"env":{"ANTHROPIC_BASE_URL":"${RESOLVED_BASE_URL}","ANTHROPIC_AUTH_TOKEN":"local","ANTHROPIC_MODEL":"${MODEL}","ANTHROPIC_DEFAULT_HAIKU_MODEL":"${RESOLVED_HAIKU_MODEL}","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"${MAX_TOKENS}","CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","CLAUDE_CODE_ATTRIBUTION_HEADER":"0"}}
+{"env":{"ANTHROPIC_BASE_URL":"${RESOLVED_BASE_URL}","ANTHROPIC_AUTH_TOKEN":"local","ANTHROPIC_MODEL":"${RESOLVED_CLAUDE_MODEL}","ANTHROPIC_DEFAULT_HAIKU_MODEL":"${RESOLVED_HAIKU_MODEL}","CLAUDE_CODE_MAX_OUTPUT_TOKENS":"${MAX_TOKENS}","CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS":"1","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","CLAUDE_CODE_ATTRIBUTION_HEADER":"0"}}
 EOF
 
 if [[ "$DRY_RUN" == "true" ]]; then
@@ -259,6 +267,8 @@ if [[ "$DRY_RUN" == "true" ]]; then
   echo "TEMP_SETTINGS=${TEMP_SETTINGS}"
   echo "CONTEXT_WINDOW=${RESOLVED_CONTEXT_WINDOW}"
   echo "MODEL_ALIASES=${RESOLVED_MODEL_ALIASES}"
+  echo "DEVICE=${RESOLVED_DEVICE}"
+  echo "CLAUDE_MODEL=${RESOLVED_CLAUDE_MODEL}"
   echo "GLOBAL_CLAUDE_CONFIG_UNTOUCHED=true"
   exit 0
 fi
@@ -270,12 +280,12 @@ fi
 
 echo "Launching Claude Code (isolated local session)" >&2
 echo "  Endpoint : ${RESOLVED_BASE_URL}" >&2
-echo "  Model    : ${MODEL} (Haiku: ${RESOLVED_HAIKU_MODEL})" >&2
+echo "  Model    : ${MODEL} as ${RESOLVED_CLAUDE_MODEL} (Haiku: ${RESOLVED_HAIKU_MODEL})" >&2
 echo "  Project  : ${RESOLVED_PROJECT_DIR}" >&2
 echo "  Tools    : ${TOOLS} (effort: ${EFFORT}, MCP servers: disabled unless --mcp-config)" >&2
 echo "  Login    : Existing ~/.claude login/config remains untouched" >&2
 
-LAUNCH_ARGS=(--settings "$TEMP_SETTINGS" --model "$MODEL" --strict-mcp-config --tools "$TOOLS" --effort "$EFFORT" --setting-sources "$SETTING_SOURCES" --exclude-dynamic-system-prompt-sections)
+LAUNCH_ARGS=(--settings "$TEMP_SETTINGS" --model "$RESOLVED_CLAUDE_MODEL" --strict-mcp-config --tools "$TOOLS" --effort "$EFFORT" --setting-sources "$SETTING_SOURCES" --exclude-dynamic-system-prompt-sections)
 if [[ "$ALLOW_SLASH_COMMANDS" != "true" ]]; then
   LAUNCH_ARGS+=(--disable-slash-commands)
 fi
@@ -287,7 +297,7 @@ cd "$RESOLVED_PROJECT_DIR"
 env -u ANTHROPIC_API_KEY \
   ANTHROPIC_BASE_URL="$RESOLVED_BASE_URL" \
   ANTHROPIC_AUTH_TOKEN="local" \
-  ANTHROPIC_MODEL="$MODEL" \
+  ANTHROPIC_MODEL="$RESOLVED_CLAUDE_MODEL" \
   ANTHROPIC_DEFAULT_HAIKU_MODEL="$RESOLVED_HAIKU_MODEL" \
   CLAUDE_CODE_MAX_OUTPUT_TOKENS="$MAX_TOKENS" \
   CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS="1" \
