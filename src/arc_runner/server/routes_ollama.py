@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Str
 from arc_runner.server.prefix_probe import match_prefix_with_real_tokens
 from arc_runner.core.exceptions import ArcRunnerError, EngineUnavailableError, ModelNotFoundError
 from arc_runner.core.logging import get_logger, set_request_context
-from arc_runner.engine.chat_template import render_chat
+from arc_runner.engine.chat_template import render_chat, thinking_for_chat
 from arc_runner.engine.models import GenerationConfig, LoRAAdapterSpec
 from arc_runner.hub.downloader import DownloadProgress
 from arc_runner.hub.manager import HubManager
@@ -215,7 +215,11 @@ def _format_chat_prompt(messages: List[Any], model_id: str, model_dir: Optional[
     Returns:
         str: The rendered prompt ending with the assistant turn opener.
     """
-    templated = render_chat(model_dir, [{"role": msg.role, "content": msg.content} for msg in messages])
+    templated = render_chat(
+        model_dir,
+        [{"role": msg.role, "content": msg.content} for msg in messages],
+        thinking=thinking_for_chat(),
+    )
     if templated is not None:
         return templated
 
@@ -269,7 +273,7 @@ def _templated_generate_prompt(request: Any, manager: ModelManager) -> str:
     if system:
         messages.append({"role": "system", "content": str(system)})
     messages.append({"role": "user", "content": request.prompt})
-    templated = render_chat(model_dir, messages)
+    templated = render_chat(model_dir, messages, thinking=thinking_for_chat())
     return templated if templated is not None else request.prompt
 
 

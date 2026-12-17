@@ -1,9 +1,11 @@
 """Report where model storage physically lives and how much room is left.
 
 The studio keeps weights in three places: the project `models/` folder, the
-Hugging Face cache and the Ollama model store. This script resolves each one
-through any junction or symlink, prints the real drive, and warns when a weights
-root still sits on a drive that is nearly full.
+Hugging Face cache and the Ollama model store. The runner also writes caches:
+the OpenVINO compile cache (`ARC_CACHE_DIR`) and the pip cache
+(`PIP_CACHE_DIR`). This script resolves each one through any junction or
+symlink, prints the real drive, and warns when a root still sits on a drive
+that is nearly full.
 
 Usage:
     python scripts/check_model_storage.py
@@ -51,10 +53,14 @@ def roots() -> list[tuple[str, Path]]:
     project_models = Path(__file__).resolve().parent.parent / "models"
     hf_home = os.environ.get("HF_HOME")
     ollama = os.environ.get("OLLAMA_MODELS")
+    arc_cache = os.environ.get("ARC_CACHE_DIR")
+    pip_cache = os.environ.get("PIP_CACHE_DIR")
     return [
         ("project models/", project_models),
         ("huggingface cache", Path(hf_home) if hf_home else home / ".cache" / "huggingface"),
         ("ollama store", Path(ollama) if ollama else home / ".ollama" / "models"),
+        ("compile cache", Path(arc_cache) if arc_cache else home / ".arc-runner" / "cache"),
+        ("pip cache", Path(pip_cache) if pip_cache else home / "AppData" / "Local" / "pip" / "cache"),
     ]
 
 
@@ -81,7 +87,8 @@ def main() -> None:
         for warning in warnings:
             print(f"  - {warning}")
         print("  Move the weights with robocopy /E /MOVE and leave a junction behind,")
-        print("  then set HF_HOME and OLLAMA_MODELS to the new location.")
+        print("  then set HF_HOME, OLLAMA_MODELS, ARC_CACHE_DIR and PIP_CACHE_DIR")
+        print("  to the new location.")
     else:
         print("\nAll weights roots live on a drive with room to spare.")
 

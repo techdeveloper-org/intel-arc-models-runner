@@ -26,12 +26,8 @@ _THINKING_ON_VALUES = {"on", "1", "true", "yes"}
 _THINKING_DEFAULT_VALUES = {"auto", "default", "model"}
 
 
-def thinking_for_tools() -> Optional[bool]:
-    """Decide whether a tool-calling request should let the model reason first.
-
-    Reasoning models built on Qwen3 spend minutes inside a thought block before emitting a tool
-    call, which turns an agent turn into an idle wait. Tool requests therefore answer directly
-    unless ``ARC_THINKING`` asks otherwise.
+def _thinking_from_env() -> Optional[bool]:
+    """Resolve ``ARC_THINKING`` to a template override, or None when unset.
 
     Returns:
         Optional[bool]: True to force thinking, False to skip it, None to keep the template default.
@@ -45,6 +41,32 @@ def thinking_for_tools() -> Optional[bool]:
         return False
     logger.warning("unknown ARC_THINKING value; using off", extra={"value": raw})
     return False
+
+
+def thinking_for_tools() -> Optional[bool]:
+    """Decide whether a tool-calling request should let the model reason first.
+
+    Reasoning models built on Qwen3 spend minutes inside a thought block before emitting a tool
+    call, which turns an agent turn into an idle wait. Tool requests therefore answer directly
+    unless ``ARC_THINKING`` asks otherwise.
+
+    Returns:
+        Optional[bool]: True to force thinking, False to skip it, None to keep the template default.
+    """
+    return _thinking_from_env()
+
+
+def thinking_for_chat() -> Optional[bool]:
+    """Decide whether a plain chat request should let the model reason first.
+
+    Qwen3 renders its template default (thinking on) when the caller passes no decision, which
+    measured at tens of seconds per answer and truncated long answers on this hardware. Chat
+    requests therefore answer directly unless ``ARC_THINKING`` asks otherwise.
+
+    Returns:
+        Optional[bool]: True to force thinking, False to skip it, None to keep the template default.
+    """
+    return _thinking_from_env()
 
 
 @lru_cache(maxsize=8)

@@ -19,7 +19,7 @@ from arc_runner.server.prefix_probe import match_prefix_with_real_tokens
 from arc_runner.core.constants import DEFAULT_MAX_NEW_TOKENS
 from arc_runner.core.exceptions import EngineUnavailableError, ModelNotFoundError
 from arc_runner.core.logging import get_logger
-from arc_runner.engine.chat_template import render_chat
+from arc_runner.engine.chat_template import render_chat, thinking_for_chat
 from arc_runner.engine.models import GenerationConfig
 from arc_runner.server.errors import hidden_error, load_failure_to_http, model_not_found_detail
 from arc_runner.server.model_manager import ModelManager
@@ -134,7 +134,11 @@ def _chat_prompt(request: OpenAIChatCompletionRequest, model_dir: Optional[Path]
     Returns:
         str: Prompt ending with the assistant turn opener.
     """
-    templated = render_chat(model_dir, [{"role": msg.role, "content": msg.content} for msg in request.messages])
+    templated = render_chat(
+        model_dir,
+        [{"role": msg.role, "content": msg.content} for msg in request.messages],
+        thinking=thinking_for_chat(),
+    )
     if templated is not None:
         return templated
     formatted_lines: List[str] = [f"<|im_start|>{msg.role}\n{msg.content}<|im_end|>" for msg in request.messages]

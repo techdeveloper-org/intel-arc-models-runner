@@ -43,7 +43,7 @@ def test_render_chat_shouldReturnNone_whenTheDirectoryHasNoTemplate(tmp_path: Pa
 
 def test_ollamaChat_shouldRenderWithTheModelTemplate_whenOneExists(monkeypatch: pytest.MonkeyPatch) -> None:
     """The Ollama chat route uses the templated prompt instead of ChatML."""
-    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs: TEMPLATED)
+    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs, tools=None, thinking=None: TEMPLATED)
     messages = [SimpleNamespace(role="user", content="hi")]
 
     assert routes_ollama._format_chat_prompt(messages, "llama-3.2-3b", Path("some/dir")) == TEMPLATED
@@ -51,7 +51,7 @@ def test_ollamaChat_shouldRenderWithTheModelTemplate_whenOneExists(monkeypatch: 
 
 def test_ollamaChat_shouldFallBackToChatml_whenNoTemplateExists(monkeypatch: pytest.MonkeyPatch) -> None:
     """Without a template the previous ChatML rendering is kept unchanged."""
-    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs: None)
+    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs, tools=None, thinking=None: None)
     messages = [SimpleNamespace(role="user", content="hi")]
 
     prompt = routes_ollama._format_chat_prompt(messages, "qwen3-1.7b-int4-ov", None)
@@ -62,7 +62,7 @@ def test_ollamaChat_shouldFallBackToChatml_whenNoTemplateExists(monkeypatch: pyt
 
 def test_openaiChat_shouldRenderWithTheModelTemplate_whenOneExists(monkeypatch: pytest.MonkeyPatch) -> None:
     """The OpenAI-compatible chat route uses the templated prompt instead of ChatML."""
-    monkeypatch.setattr(routes_openai, "render_chat", lambda _dir, _msgs: TEMPLATED)
+    monkeypatch.setattr(routes_openai, "render_chat", lambda _dir, _msgs, tools=None, thinking=None: TEMPLATED)
     request = SimpleNamespace(messages=[SimpleNamespace(role="user", content="hi")])
 
     assert routes_openai._chat_prompt(request, Path("some/dir")) == TEMPLATED
@@ -70,7 +70,7 @@ def test_openaiChat_shouldRenderWithTheModelTemplate_whenOneExists(monkeypatch: 
 
 def test_openaiChat_shouldFallBackToChatml_whenNoTemplateExists(monkeypatch: pytest.MonkeyPatch) -> None:
     """The OpenAI-compatible route keeps the ChatML rendering for models without a template."""
-    monkeypatch.setattr(routes_openai, "render_chat", lambda _dir, _msgs: None)
+    monkeypatch.setattr(routes_openai, "render_chat", lambda _dir, _msgs, tools=None, thinking=None: None)
     request = SimpleNamespace(messages=[SimpleNamespace(role="user", content="hi")])
 
     prompt = routes_openai._chat_prompt(request, None)
@@ -123,7 +123,7 @@ def test_ollamaGenerate_shouldRenderTheModelTemplate_whenRawIsNotRequested(
 
     engine = ScriptedEngine()
     client = TestClient(make_app(tmp_path, engine), base_url="http://localhost")
-    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs: "TEMPLATED-PROMPT")
+    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs, tools=None, thinking=None: "TEMPLATED-PROMPT")
 
     response = client.post("/api/generate", json={"model": MODEL, "prompt": "What is 17*23?", "stream": False})
 
@@ -140,7 +140,7 @@ def test_ollamaGenerate_shouldSendTheRawPrompt_whenRawIsTrue(tmp_path: Path, mon
 
     engine = ScriptedEngine()
     client = TestClient(make_app(tmp_path, engine), base_url="http://localhost")
-    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs: "TEMPLATED-PROMPT")
+    monkeypatch.setattr(routes_ollama, "render_chat", lambda _dir, _msgs, tools=None, thinking=None: "TEMPLATED-PROMPT")
 
     response = client.post(
         "/api/generate",
@@ -308,3 +308,66 @@ def test_thinking_for_tools_shouldFollowTheEnvironment(
     monkeypatch.setenv("ARC_THINKING", value)
 
     assert thinking_for_tools() is expected
+
+
+def test_thinking_for_chat_shouldDefaultToOff() -> None:
+    """Plain chat answers directly by default, so Qwen3 does not burn the token budget on thought blocks."""
+    from arc_runner.engine.chat_template import thinking_for_chat
+
+    assert thinking_for_chat() is False
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("off", False), ("on", True), ("auto", None), ("", None), ("garbage", False)],
+)
+def test_thinking_for_chat_shouldFollowTheEnvironment(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: Optional[bool]
+) -> None:
+    """ARC_THINKING governs plain chat the same way it governs tool requests."""
+    from arc_runner.engine.chat_template import thinking_for_chat
+
+    monkeypatch.setenv("ARC_THINKING", value)
+
+    assert thinking_for_chat() is expected
+
+
+def test_openai_chat_shouldPassThinkingDecisionToTheTemplate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The OpenAI route must hand the env decision to render_chat, not leave the template default."""
+    from arc_runner.server import routes_openai
+    from arc_runner.server.schemas import OpenAIChatCompletionRequest, OpenAIChatMessage
+
+    captured: Dict[str, Any] = {}
+
+    def _fake_render(model_dir: Any, messages: Any, tools: Any = None, thinking: Any = None) -> str:
+        captured["thinking"] = thinking
+        return "RENDERED"
+
+    monkeypatch.setattr(routes_openai, "render_chat", _fake_render)
+    request = OpenAIChatCompletionRequest(
+        model="qwen3-4b", messages=[OpenAIChatMessage(role="user", content="hi")]
+    )
+
+    prompt = routes_openai._chat_prompt(request, model_dir=None)
+
+    assert prompt == "RENDERED"
+    assert captured["thinking"] is False
+
+
+def test_ollama_chat_shouldPassThinkingDecisionToTheTemplate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Ollama chat route must hand the env decision to render_chat as well."""
+    from arc_runner.server import routes_ollama
+
+    captured: Dict[str, Any] = {}
+
+    def _fake_render(model_dir: Any, messages: Any, tools: Any = None, thinking: Any = None) -> str:
+        captured["thinking"] = thinking
+        return "RENDERED"
+
+    monkeypatch.setattr(routes_ollama, "render_chat", _fake_render)
+    message = SimpleNamespace(role="user", content="hi")
+
+    prompt = routes_ollama._format_chat_prompt([message], "qwen3-4b", model_dir=None)
+
+    assert prompt == "RENDERED"
+    assert captured["thinking"] is False
