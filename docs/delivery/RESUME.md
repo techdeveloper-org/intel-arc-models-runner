@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.37.0
+version: 1.38.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -13,6 +13,28 @@ reviewers: [user]
 # Resume checkpoint
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
+
+## Session 2026-12-17 (CLI, part 3) — issue #42: ARC_THINKING now governs plain chat, 34-36x wall-time cut
+
+The local eval battery measured qwen3 thinking blocks burning the answer budget on plain chat:
+qwen3-4b needed 144.8 s wall for five small cases and qwen3-8b returned an empty, truncated
+string for the coding task (thought block ate the token budget). Root cause: thinking_for_tools()
+was only consulted for tool requests; OpenAI and Ollama plain chat rendered with thinking=None,
+so Qwen3's template default (thinking on) ran.
+
+Fix red-first: added `thinking_for_chat()` sharing the ARC_THINKING resolver and passed its
+decision at the `routes_openai._chat_prompt` and `routes_ollama` render_chat call sites (8 new
+tests, 288 green across chat template, Anthropic and server suites).
+
+Re-measured on the Arc iGPU (`docs/benchmarks/quality/local_eval_20261217T150259Z.json`):
+qwen3-4b 5/5 at 4.0 s total wall (was 144.8 s), qwen3-8b 5/5 at 6.8 s (was 233.2 s, coding was
+a truncated failure). Decode throughput unchanged within run noise. Set `ARC_THINKING=on` when
+a hard task wants the thought block back.
+
+Also: the OpenVINO compile cache and pip cache moved to D (user-scope `ARC_CACHE_DIR` and
+`PIP_CACHE_DIR`, junctions on the old C paths); `scripts/check_model_storage.py` now verifies
+all five roots. Not done: Claude Code end-to-end agentic run remains unverified; the
+qwen-2.5-coder-3b arithmetic miss (4/5) is a model capability limit.
 
 ## Session 2026-12-17 (CLI, part 2) — issue #103: video quality, a way to see the clip, card defaults
 
