@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.36.0
+version: 1.37.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -13,6 +13,38 @@ reviewers: [user]
 # Resume checkpoint
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
+
+## Session 2026-12-17 (CLI, part 2) — issue #103: video quality, a way to see the clip, card defaults
+
+The first clips were mush: middle-frame Laplacian variance 1.5 to 6 with almost no motion.
+`scripts/video_see.py` (new) extracts frames, measures sharpness, the 4x down/up error and
+frame-to-frame change, and asks the local InternVL VLM (internvl2-1b-int4-ov on the GPU) what
+each frame shows. That is how a clip can be judged without a person watching it.
+
+Measured (LTX-Video int8, 512x512, hybrid text encoder CPU + transformer/VAE GPU): the soft
+output was neither the device (CPU-only and hybrid runs measured the same) nor the step count
+(8, 25 and 40 steps: 2.8, 2.8, 1.5) nor the guidance (3.0 and 7.5: 16.6 and 18.8). The terse
+still-life prompt "a red apple on a wooden table" stayed soft, while a motion-rich prompt at
+the same settings measured 79.6 to 251.7 in the same engine (sailboat, close-up product shot).
+The model card's recipe (descriptive prompt with camera motion, 20+ steps, guidance 3.0, its
+negative prompt, 8n+1 frames) is now the default:
+
+1. `POST /api/vision/generate-video` defaults: 25 frames, 25 fps, 20 steps, guidance 3.0 and
+   the card negative prompt when none is sent (four new tests in
+   `tests/test_video_engine_per_component.py`).
+2. The studio pane offers 25/17/9 frames and 25/24/16 fps.
+3. The route keeps one loaded VideoEngine per (model folder, device mix) on the app state, so a
+   second request no longer pays the 4-5 minute load.
+4. `scripts/video_see.py` is the inspection tool for clips.
+
+Route with the new defaults on the Arc iGPU: 200, `video/mp4`, 115,020 bytes, 25 frames,
+25 fps, 647.3 s cold (load plus first generation), Laplacian variance 50.7 to 57.4 across four
+sampled frames. The 1b VLM calls the red fruit a bell pepper; a second opinion from
+internvl2-4b was requested and its answer is recorded in `docs/uiux/MEDIA_RUNS.md`.
+
+Not done: no steps/guidance/resolution control in the pane; the engine is cached per app
+process only (a server restart pays the load again); a sharper prompt is a user-facing hint,
+not an enforced rule.
 
 ## Session 2026-12-17 (CLI) — issue #103: video generation measured, per-component video devices, model fallback
 
@@ -510,3 +542,4 @@ python scripts/validate_bench_json.py
 | 1.34.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 4: text-to-image measured (LCM DreamShaper, 512x512, 3.97 s pipeline, 40,426 unique colours); semantic quality unverified because the vision check returned 403 | close the last measurable README feature with a result file | pending |
 | 1.35.0 | 2026-12-15 | CLI session | Claude Code session entry, measured request sizes | tools never reached the model; SSE tool calls fixed | pending |
 | 1.36.0 | 2026-12-17 | CLI session | Session 2026-12-17: video generation measured on the Arc iGPU, per-component video devices wired, video model fallback, compile cache helper shared; MEDIA_RUNS and HANDOFF corrected | close the open video task with measured numbers and fix the ignored device config | pending |
+| 1.37.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 2: video quality measured with a local VLM inspection script, card defaults and 8n+1 frame options, route engine reuse | the first clips were mush; make the pane produce a usable clip | pending |

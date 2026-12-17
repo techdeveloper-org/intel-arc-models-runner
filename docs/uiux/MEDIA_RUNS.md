@@ -128,3 +128,51 @@ Two capture notes: the video sub-pane is hidden until its subnav button is press
 (`#btn-subnav-vid`), and a second run on the same port fails with WinError 10048
 until the first server exits. The capture now waits for `videoWidth > 0` and a
 finite `duration`, because the first blob frame arrives before metadata is loaded.
+
+## Video quality: the first clips were mush (2026-12-17)
+
+The first clips from the engine and the route had a middle-frame Laplacian variance of 1.5 to
+6 (a 512x512 frame with real detail measures 80 to 250) and almost no motion. They were judged
+with `python scripts/video_see.py <clip>`, which extracts frames, measures sharpness, colour
+and frame-to-frame change, and asks the local InternVL VLM (internvl2-1b-int4-ov on the GPU)
+what each frame shows. That is how the problem was found without a person watching the clip.
+
+All runs: LTX-Video int8, 512x512, hybrid (text encoder CPU, transformer and VAE GPU).
+
+| Prompt | Frames | Steps | Guidance | Laplacian var | VLM caption |
+|---|---|---|---|---|---|
+| a red apple on a wooden table, studio light (seed 1234) | 17 | 8 | 3.0 | 2.8 | red spherical object with a small hole, wooden surface |
+| apple, camera slowly orbits (card negative prompt) | 17 | 25 | 3.0 | 2.8 | - |
+| same, 40 steps | 17 | 40 | 3.0 | 1.5 | - |
+| same, no negative prompt | 17 | 25 | 3.0 | 6.0 | - |
+| same, 25 frames | 25 | 20 | 3.0 | 16.6 | red bell pepper with a stem, wooden surface |
+| same, guidance 7.5 | 25 | 20 | 7.5 | 18.8 | - |
+| a small wooden sailboat glides across a calm turquoise sea toward a rocky island with a white lighthouse | 25 | 20 | 3.0 | 183.8 | turquoise ocean, small boat, rocky coast |
+| the sailboat prompt, 17 frames | 17 | 20 | 3.0 | 251.7 | clear turquoise ocean, islands, boats |
+| close-up product shot of a glossy red apple on a rustic wooden table, water droplets, bright studio light, crisp detail, camera slowly pushes in | 25 | 20 | 3.0 | 79.6 | - |
+| same prompt through POST /api/vision/generate-video with the new defaults | 25 | 20 | 3.0 | 50.7 - 57.4 | red fruit with a stem (1b VLM calls it a bell pepper) |
+
+What this says: the mush was not the device (CPU-only and hybrid runs measured the same), not
+the step count and not the guidance. The terse still-life prompt stayed soft and almost static
+at every setting, while a motion-rich prompt at the same settings came out sharp in the same
+engine and the same process. The model card's recipe (descriptive prompt with camera motion,
+20+ steps, guidance 3.0, its negative prompt, 8n+1 frames) is what the route and the pane use
+now.
+
+Changes that follow from the measurements:
+
+1. `POST /api/vision/generate-video` defaults are the model card's: 25 frames, 25 fps, 20
+   steps, guidance 3.0, and the card negative prompt (`worst quality, inconsistent motion,
+   blurry, jittery, distorted`) when the request sends none.
+2. The studio pane offers 25/17/9 frames (8n+1, the counts the LTX VAE accepts without padding)
+   and 25/24/16 fps, defaulting to 25 and 25.
+3. The route keeps one loaded `VideoEngine` per (model folder, device mix) on the app state, so
+   a second request does not pay the 4-5 minute model load again.
+4. `scripts/video_see.py` is the inspection tool for generated clips (metrics plus VLM
+   captions). A sharp clip of this model measures a Laplacian variance of 50 or more, the
+   mush measured under 6.
+
+Second opinion on the same frame: `internvl2-4b-int4-ov` answered "the fruit in the picture
+is a pomegranate, and the picture is sharp". So the clip is sharp and coherent, but the red
+fruit reads as a pepper (1b) or a pomegranate (4b) rather than an apple. Whether that is the
+2B int8 model, the prompt or the seed is not settled.

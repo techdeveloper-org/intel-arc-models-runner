@@ -282,3 +282,92 @@ def test_generate_video_route_rejects_unknown_component_device(tmp_path: Path) -
         )
 
     assert response.status_code == 422
+
+
+def _post_video(client: TestClient, body: dict, mock_engine_cls: Any) -> Any:
+    """Post one video request through an already patched VideoEngine class."""
+    fake_result = MagicMock()
+    fake_result.frames = [[[0, 0, 0]]]
+
+    def _fake_encode(frames: object, output_path: Path, fps: int = 16, container: str = "mp4") -> str:
+        Path(output_path).write_bytes(b"FAKE_MP4_BYTES")
+        return str(output_path)
+
+    instance = mock_engine_cls.return_value
+    instance.generate.return_value = fake_result
+    instance.encode_video.side_effect = _fake_encode
+    return client.post("/api/vision/generate-video", json=body)
+
+
+def test_generate_video_route_uses_the_model_card_defaults(tmp_path: Path) -> None:
+    """Verify the route defaults match the LTX-Video card: 25 frames, 25 fps, 20 steps, guidance 3.0, negative prompt."""
+    model_dir = tmp_path / "ltx-video-int8"
+    model_dir.mkdir()
+    (model_dir / "model_index.json").write_text("{}", encoding="utf-8")
+    app = create_app(model_manager=ModelManager(model_dirs=[tmp_path]))
+
+    with mock.patch("arc_runner.engine.video_engine.VideoEngine") as mock_engine_cls, TestClient(app) as client:
+        response = _post_video(client, {"prompt": "A calm sea at sunrise"}, mock_engine_cls)
+
+    assert response.status_code == 200
+    request = mock_engine_cls.return_value.generate.call_args.args[0]
+    assert request.num_frames == 25
+    assert request.fps == 25
+    assert request.num_inference_steps == 20
+    assert request.guidance_scale == 3.0
+    assert request.negative_prompt == "worst quality, inconsistent motion, blurry, jittery, distorted"
+
+
+def test_generate_video_route_keeps_an_explicit_negative_prompt(tmp_path: Path) -> None:
+    """Verify an explicit negative prompt replaces the LTX default."""
+    model_dir = tmp_path / "ltx-video-int8"
+    model_dir.mkdir()
+    (model_dir / "model_index.json").write_text("{}", encoding="utf-8")
+    app = create_app(model_manager=ModelManager(model_dirs=[tmp_path]))
+
+    with mock.patch("arc_runner.engine.video_engine.VideoEngine") as mock_engine_cls, TestClient(app) as client:
+        response = _post_video(
+            client, {"prompt": "A calm sea at sunrise", "negative_prompt": "watermark"}, mock_engine_cls
+        )
+
+    assert response.status_code == 200
+    request = mock_engine_cls.return_value.generate.call_args.args[0]
+    assert request.negative_prompt == "watermark"
+
+
+def test_generate_video_route_reuses_one_engine_across_requests(tmp_path: Path) -> None:
+    """Verify a second identical request reuses the loaded engine instead of reloading the model."""
+    model_dir = tmp_path / "ltx-video-int8"
+    model_dir.mkdir()
+    (model_dir / "model_index.json").write_text("{}", encoding="utf-8")
+    app = create_app(model_manager=ModelManager(model_dirs=[tmp_path]))
+
+    with mock.patch("arc_runner.engine.video_engine.VideoEngine") as mock_engine_cls, TestClient(app) as client:
+        first = _post_video(client, {"prompt": "A calm sea at sunrise"}, mock_engine_cls)
+        second = _post_video(client, {"prompt": "A calm sea at sunset"}, mock_engine_cls)
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert mock_engine_cls.call_count == 1
+    assert mock_engine_cls.return_value.load_model.call_count == 1
+
+
+def test_generate_video_route_builds_a_new_engine_when_the_devices_differ(tmp_path: Path) -> None:
+    """Verify a different component device mix gets its own engine instead of reusing the GPU one."""
+    model_dir = tmp_path / "ltx-video-int8"
+    model_dir.mkdir()
+    (model_dir / "model_index.json").write_text("{}", encoding="utf-8")
+    app = create_app(model_manager=ModelManager(model_dirs=[tmp_path]))
+
+    with mock.patch("arc_runner.engine.video_engine.VideoEngine") as mock_engine_cls, TestClient(app) as client:
+        first = _post_video(client, {"prompt": "A calm sea at sunrise", "text_encode_device": "CPU"}, mock_engine_cls)
+        second = _post_video(
+            client,
+            {"prompt": "A calm sea at sunrise", "text_encode_device": "CPU", "vae_device": "CPU"},
+            mock_engine_cls,
+        )
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert mock_engine_cls.call_count == 2
+    assert mock_engine_cls.return_value.load_model.call_count == 2

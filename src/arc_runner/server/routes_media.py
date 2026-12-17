@@ -99,12 +99,19 @@ class GenerateImageRequest(BaseModel):
     seed: Optional[int] = None
 
 
+VIDEO_NEGATIVE_PROMPT = "worst quality, inconsistent motion, blurry, jittery, distorted"
+
+
 class GenerateVideoRequest(BaseModel):
     """Payload for text-to-video motion synthesis.
 
     The text encoder (T5 for LTX-Video) does not fit on a 15 GB shared-memory Arc iGPU, so a
     request can put it on the CPU while the transformer and the VAE run on the GPU. A component
     field left unset uses ``device``.
+
+    The defaults follow the LTX-Video model card: 25 frames (the frame count must be 8n+1, 25 is
+    one second at 25 fps), 20 denoising steps, guidance 3.0 and the card's negative prompt when
+    the request sends none.
     """
 
     prompt: str = Field(..., min_length=1)
@@ -114,10 +121,10 @@ class GenerateVideoRequest(BaseModel):
     text_encode_device: Optional[Literal["GPU", "CPU"]] = None
     transformer_device: Optional[Literal["GPU", "CPU"]] = None
     vae_device: Optional[Literal["GPU", "CPU"]] = None
-    frames: int = Field(16, ge=8, le=128)
-    fps: int = Field(16, ge=8, le=60)
-    steps: int = Field(25, ge=1, le=100)
-    guidance_scale: float = Field(7.5, ge=1.0, le=20.0)
+    frames: int = Field(25, ge=8, le=128)
+    fps: int = Field(25, ge=8, le=60)
+    steps: int = Field(20, ge=1, le=100)
+    guidance_scale: float = Field(3.0, ge=1.0, le=20.0)
     width: int = Field(512, ge=64, le=1024)
     height: int = Field(512, ge=64, le=1024)
     seed: Optional[int] = None
@@ -360,13 +367,32 @@ async def generate_video(payload: GenerateVideoRequest, request: Request) -> Res
             default_steps=payload.steps,
             default_guidance_scale=payload.guidance_scale,
         )
-        engine = VideoEngine(config=cfg)
+        cache = getattr(request.app.state, "video_engines", None)
+        if cache is None:
+            cache = {}
+            request.app.state.video_engines = cache
+        cache_key = ":".join(
+            (
+                str(resolved_model),
+                payload.device,
+                payload.text_encode_device or "",
+                payload.transformer_device or "",
+                payload.vae_device or "",
+            )
+        )
+        entry = cache.get(cache_key)
+        if entry is None:
+            entry = {"engine": VideoEngine(config=cfg), "loaded": False}
+            cache[cache_key] = entry
+        engine = entry["engine"]
 
         def _run_video() -> tuple[bytes, Any]:
-            engine.load_model(resolved_model, device=payload.device)
+            if not entry["loaded"]:
+                engine.load_model(resolved_model, device=payload.device)
+                entry["loaded"] = True
             v_req = VideoGenerationRequest(
                 prompt=payload.prompt,
-                negative_prompt=payload.negative_prompt,
+                negative_prompt=payload.negative_prompt or VIDEO_NEGATIVE_PROMPT,
                 num_frames=payload.frames,
                 fps=payload.fps,
                 num_inference_steps=payload.steps,

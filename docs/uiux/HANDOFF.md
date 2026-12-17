@@ -41,6 +41,19 @@ Measured on the Arc iGPU (15.4 GB shared memory):
   stopped. A machine with more memory, or evicting the chat engine before a video request,
   is the fix - not decided yet.
 
+## Video quality (follow-up on the same day)
+
+The first clips were mush: a middle-frame Laplacian variance of 1.5 to 6 with almost no
+motion. `scripts/video_see.py` extracts frames, measures sharpness and asks the local
+InternVL VLM what each frame shows; that is how the clip was judged without a person
+watching it. Measurements in `MEDIA_RUNS.md`: the terse still-life prompt stayed soft at
+8, 25 and 40 steps and at guidance 3.0 and 7.5, while a motion-rich prompt at the same
+settings measured 80 to 250 in the same engine. Route defaults are now the model card's
+(25 frames, 25 fps, 20 steps, guidance 3.0, card negative prompt), the pane offers 25/17/9
+frames, and the route keeps one loaded video engine per model folder and device mix.
+Route with the new defaults: 200, 115,020 byte mp4, Laplacian variance 50.7 to 57.4, 647.3 s
+cold.
+
 ## Also open, in priority order
 
 1. Real device pass (iPad Safari, Android Chrome); everything so far is Chromium
@@ -51,10 +64,9 @@ Measured on the Arc iGPU (15.4 GB shared memory):
 5. Semantic quality of generated image and video frames is UNVERIFIED: no vision check ran
    (the shared vision tool answered "needs a linked account"; the local VLM exists at
    `internvl2-1b-int4-ov` but was not used for this).
-6. The studio video pane sends the route defaults (25 steps, guidance 7.5) and only offers
-   16/24/32 frames; the model card example is guidance 3.0 with 8n+1 frames (the measured
-   runs used 17 frames, 8 steps, guidance 3.0). No steps/guidance control exists in the
-   pane.
+6. The studio video pane still has no steps, guidance or resolution control: it sends the
+   route defaults, which now match the model card. Prompt wording matters a lot (see the
+   quality table in `MEDIA_RUNS.md`): a terse still-life prompt gives a soft, static clip.
 7. Disk: `D:\ai-models\ltx-src` holds 237 GB from the abandoned re-export and
    `D:\venvs\ltx` about 7 GB; both are unused now.
 

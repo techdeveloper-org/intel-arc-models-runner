@@ -3176,8 +3176,8 @@ function initVisionStudio() {
             if (vidPlaceholder) vidPlaceholder.innerHTML = '<div class="text-purple italic">Synthesizing temporal video frames on Intel Arc GPU...</div>';
 
             try {
-                const frames = parseInt(vidFrames?.value || '16', 10);
-                const fps = parseInt(vidFps?.value || '16', 10);
+                const frames = parseInt(vidFrames?.value || '25', 10);
+                const fps = parseInt(vidFps?.value || '25', 10);
 
                 const resp = await fetch('/api/vision/generate-video', {
                     method: 'POST',

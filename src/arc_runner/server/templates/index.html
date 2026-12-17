@@ -793,19 +793,19 @@
                                     </div>
                                     <div class="form-row mb-3">
                                         <div class="form-group flex-1">
-                                            <label for="vid-frames-select" class="form-label">Frames</label>
+                                            <label for="vid-frames-select" class="form-label">Frames (8n+1 for LTX-Video)</label>
                                             <select id="vid-frames-select" class="input-select">
-                                                <option value="16">16 Frames (Fast Preview)</option>
-                                                <option value="24">24 Frames (Smooth)</option>
-                                                <option value="32">32 Frames (Extended)</option>
+                                                <option value="25" selected>25 Frames (1 s @ 25 fps)</option>
+                                                <option value="17">17 Frames (Short)</option>
+                                                <option value="9">9 Frames (Fast Preview)</option>
                                             </select>
                                         </div>
                                         <div class="form-group flex-1">
                                             <label for="vid-fps-select" class="form-label">Playback FPS</label>
                                             <select id="vid-fps-select" class="input-select">
-                                                <option value="16">16 FPS</option>
+                                                <option value="25" selected>25 FPS (native)</option>
                                                 <option value="24">24 FPS</option>
-                                                <option value="30">30 FPS</option>
+                                                <option value="16">16 FPS</option>
                                             </select>
                                         </div>
                                     </div>
