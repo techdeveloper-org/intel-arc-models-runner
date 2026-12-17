@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.38.0
+version: 1.39.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -565,3 +565,5 @@ python scripts/validate_bench_json.py
 | 1.35.0 | 2026-12-15 | CLI session | Claude Code session entry, measured request sizes | tools never reached the model; SSE tool calls fixed | pending |
 | 1.36.0 | 2026-12-17 | CLI session | Session 2026-12-17: video generation measured on the Arc iGPU, per-component video devices wired, video model fallback, compile cache helper shared; MEDIA_RUNS and HANDOFF corrected | close the open video task with measured numbers and fix the ignored device config | pending |
 | 1.37.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 2: video quality measured with a local VLM inspection script, card defaults and 8n+1 frame options, route engine reuse | the first clips were mush; make the pane produce a usable clip | pending |
+| 1.38.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 3: ARC_THINKING governs plain chat (34-36x wall-time cut on qwen3), compile and pip caches moved to D | thinking blocks burned the answer budget on plain chat | pending |
+| 1.39.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 3 revision history row added | delivery checks require a row per version | pending |
