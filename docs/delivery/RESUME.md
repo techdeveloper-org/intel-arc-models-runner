@@ -2,10 +2,10 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.35.0
+version: 1.36.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-15
+updated: 2026-12-17
 authors: [main session]
 reviewers: [user]
 ---
@@ -13,6 +13,62 @@ reviewers: [user]
 # Resume checkpoint
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
+
+## Session 2026-12-17 (CLI) — issue #103: video generation measured, per-component video devices, model fallback
+
+The studio's video pane failed because the default model id `ltx-video` resolved to an empty
+folder while the installed weights sat in `D:\ai-models\arc-runner\ltx-video-int8` (OpenVINO
+INT8, 6.7 GB). The 237 GB `D:\ai-models\ltx-src` download and the `D:\venvs\ltx` export
+started for a re-export are not needed for this.
+
+Three defects fixed red-first (`tests/test_video_engine_per_component.py`, nine tests):
+
+1. `VideoEngineConfig.text_encode_device / transformer_device / vae_device` were accepted and
+   never used. `VideoEngine.load_model` now compiles each component on its device through
+   `Text2VideoPipeline.compile(text, denoise, vae)`, swallows nothing, reports the real device
+   mix (`component_devices`, `active_device` = `CPU+GPU+GPU` when they differ) and passes a
+   device-keyed `CACHE_DIR`.
+2. `POST /api/vision/generate-video` now resolves the default model id to the first installed
+   LTX folder that has `model_index.json`, and accepts the three component device fields; the
+   studio pane sends `text_encode_device: "CPU"`.
+3. The compile cache helper moved to `engine/compile_cache.py` (shared by the LLM and video
+   engines); `openvino_engine` re-exports `device_key`, `CACHE_DIR_ENV`, `DEVICE_KEY_MAX_LEN`.
+
+Measured on the Arc iGPU (15.4 GB shared memory): the T5 text encoder aborts the process when
+compiled for the GPU; transformer (66.76 s), VAE decoder (40.33 s) and VAE encoder (15.64 s)
+compile on the GPU alone. With text encoder CPU and transformer + VAE GPU: load 436.63 s cold,
+196.90 s with the compile cache warm; a 17-frame 512x512 8-step clip (guidance 3.0, seed 1234,
+24 fps) took 310.65 s the first time in a process and 88.58 s / 95.54 s afterwards; the mp4
+decodes to 17 frames at 24 fps in OpenCV; middle frame 43,967 unique colours. Route with the
+default model id: 200, `video/mp4`, 23,539 bytes, `X-Latency-Sec` 384.897 (CPU fallback path,
+before the per-component fields). Studio pane: playable `<video>` element after 852.4 s on the
+CPU fallback path. Not completed: the studio flow with the storyboard LLM loaded AND the GPU
+video path in one 16 GB machine - 0.5 GB free RAM after 12 min, run stopped.
+
+Honesty notes: the storyboard cards came from the deterministic fallback segmentation (the LLM
+answer failed JSON parsing), not from the LLM as `docs/uiux/MEDIA_RUNS.md` implied; that
+sentence is corrected. Semantic quality of the generated clip is UNVERIFIED (pixel statistics
+only; the shared vision tool refused on account age). A shell without `ARC_CACHE_DIR` wrote
+7.4 GB of compile cache into `C:\Users\techd\.arc-runner\cache\ov_cache`; that folder was
+removed and the runs use `D:\ai-models\arc-runner-cache`.
+
+Three contract-test failures that were red in the tree are fixed: `GET /api/adapters`
+echoed the absolute adapter path (it now returns the folder name, `routes_lora.py`), and
+`GET /api/vision/models` (added by the #103 UI session) got an explicit `operationId` and a
+documented 500, so the two ratchets are back at 29 auto-generated ids and 15 operations
+without a documented 4xx/5xx.
+
+Gates: `pytest -m "not hardware"` exits with no FAILED line (4 platform skips, 1 documented
+xfail; the counts line is not printed because the project addopts already pass `-q`); one
+earlier run had `tests/test_npu_graph_rewriter.py::TestKvShapeFreezingProperties` fail a
+Hypothesis `Input generation is slow` health check while the machine was loaded, and it passes
+in isolation and in the clean rerun. `ruff --select E9,F63,F7,F82,F841` clean;
+`check_docs_sync.py`, `check_delivery_docs.py` and `validate_bench_json.py` clean.
+
+Still uncommitted in the tree from 2026-12-15 (a separate feature, not touched here):
+composed-device support (`normalize_device_string`, `ARC_DEFAULT_DEVICE`, launchers,
+`tests/test_composed_devices.py`) plus the untracked `scripts/arc_coding_bench.py` and two
+coding-bench result files.
 
 ## Session 2026-12-15 (CLI) — Claude Code compatibility: tools reach the model, SSE tool calls, launcher settings
 
@@ -453,3 +509,4 @@ python scripts/validate_bench_json.py
 | 1.33.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 3: issue #101 /api/generate now templates (raw:true escapes it), harness gained --route and real device routing, NPU and 4B measured (qwen3-4b 5/5 at 21.63 tok/s; NPU-certified 0.6B 14.87 tok/s 4/5) | prove the completion path and the NPU with numbers | pending |
 | 1.34.0 | 2026-12-16 | CLI session | Session 2026-12-16 part 4: text-to-image measured (LCM DreamShaper, 512x512, 3.97 s pipeline, 40,426 unique colours); semantic quality unverified because the vision check returned 403 | close the last measurable README feature with a result file | pending |
 | 1.35.0 | 2026-12-15 | CLI session | Claude Code session entry, measured request sizes | tools never reached the model; SSE tool calls fixed | pending |
+| 1.36.0 | 2026-12-17 | CLI session | Session 2026-12-17: video generation measured on the Arc iGPU, per-component video devices wired, video model fallback, compile cache helper shared; MEDIA_RUNS and HANDOFF corrected | close the open video task with measured numbers and fix the ignored device config | pending |

@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from arc_runner.core.exceptions import ArcRunnerError, ModelLoadError
 from arc_runner.core.logging import get_logger
+from arc_runner.engine.compile_cache import device_key, resolve_compile_cache_dir
 from arc_runner.engine.device_errors import classify_device_error
 
 logger = get_logger("arc_runner.engine.video")
@@ -150,6 +151,12 @@ class VideoEngine:
         self._model_path: Optional[Path] = None
         self._pipeline: Any = None
         self._active_device = self._config.device.upper()
+        self._cache_key = device_key(self._active_device)
+        self._component_devices = {
+            "text_encoder": self._active_device,
+            "transformer": self._active_device,
+            "vae": self._active_device,
+        }
 
         if model_path_or_id is not None:
             self.load_model(model_path_or_id)
@@ -161,8 +168,18 @@ class VideoEngine:
 
     @property
     def active_device(self) -> str:
-        """Return the target accelerator compute device identifier."""
+        """Return the device the pipeline runs on, or the text+transformer+vae mix when they differ."""
         return self._active_device
+
+    @property
+    def component_devices(self) -> dict[str, str]:
+        """Return the compute device each pipeline component is compiled for."""
+        return dict(self._component_devices)
+
+    @property
+    def cache_key(self) -> str:
+        """Return the cache subdirectory name of the current device mix."""
+        return self._cache_key
 
     def is_loaded(self) -> bool:
         """Check whether the underlying OpenVINO Text2Video pipeline is compiled and active.
@@ -199,13 +216,18 @@ class VideoEngine:
         if target_device not in {"GPU", "CPU"}:
             raise ValueError(f"Unsupported device: {target_device}. Supported devices: 'GPU', 'CPU'.")
 
+        devices = self._resolve_component_devices(target_device)
+        triple = (devices["text_encoder"], devices["transformer"], devices["vae"])
+        self._cache_key = device_key("+".join(triple))
+
         t0 = time.perf_counter()
         try:
             import openvino_genai as genai
 
             try:
-                self._pipeline = genai.Text2VideoPipeline(str(self._model_path), target_device)
-                self._active_device = target_device
+                self._pipeline = self._compile_pipeline(genai, triple)
+                self._component_devices = dict(devices)
+                self._active_device = triple[0] if len(set(triple)) == 1 else "+".join(triple)
                 logger.info(
                     "Initialized Text2VideoPipeline on device %s for %s",
                     self._active_device,
@@ -223,8 +245,10 @@ class VideoEngine:
                         "Intel Arc GPU compilation failed, falling back to Host CPU: %s",
                         dev_exc,
                     )
+                    self._cache_key = device_key("CPU+CPU+CPU")
+                    self._pipeline = self._compile_pipeline(genai, ("CPU", "CPU", "CPU"))
+                    self._component_devices = {"text_encoder": "CPU", "transformer": "CPU", "vae": "CPU"}
                     self._active_device = "CPU"
-                    self._pipeline = genai.Text2VideoPipeline(str(self._model_path), self._active_device)
                 else:
                     raise dev_exc
 
@@ -240,6 +264,61 @@ class VideoEngine:
             ) from exc
 
         return time.perf_counter() - t0
+
+    def _resolve_component_devices(self, target_device: str) -> dict[str, str]:
+        """Resolve the device each pipeline component compiles for and validate it.
+
+        The text encoder, the denoising transformer and the VAE can sit on different devices: the
+        T5 text encoder is the largest component and does not have to be resident on the GPU while
+        the transformer and the VAE decode there. A component field left unset uses the request
+        device.
+
+        Args:
+            target_device: Requested device shared by every component without an explicit setting.
+
+        Returns:
+            dict[str, str]: Devices keyed as text_encoder, transformer and vae.
+
+        Raises:
+            ValueError: When any component device is not 'GPU' or 'CPU'.
+        """
+        devices = {
+            "text_encoder": (self._config.text_encode_device or target_device).strip().upper(),
+            "transformer": (self._config.transformer_device or target_device).strip().upper(),
+            "vae": (self._config.vae_device or target_device).strip().upper(),
+        }
+        unsupported = {name: dev for name, dev in devices.items() if dev not in {"GPU", "CPU"}}
+        if unsupported:
+            raise ValueError(
+                f"Unsupported device for {sorted(unsupported)}: {sorted(unsupported.values())}."
+                " Supported devices: 'GPU', 'CPU'."
+            )
+        return devices
+
+    def _compile_pipeline(self, genai: Any, devices: tuple[str, str, str]) -> Any:
+        """Construct and compile the pipeline for one (text encoder, transformer, vae) device triple.
+
+        A uniform triple uses the two-argument constructor (the pipeline compiles every component on
+        that device). A mixed triple constructs the pipeline and compiles each component on its own
+        device, with a device-keyed compile cache so a repeat load reuses the compiled blobs.
+
+        Args:
+            genai: The imported openvino_genai module.
+            devices: Devices in text encoder, transformer and VAE order.
+
+        Returns:
+            Any: The compiled Text2VideoPipeline instance.
+        """
+        text_device, denoise_device, vae_device = devices
+        if len(set(devices)) == 1:
+            return genai.Text2VideoPipeline(str(self._model_path), text_device)
+        pipeline = genai.Text2VideoPipeline(str(self._model_path))
+        compile_kwargs: dict[str, Any] = {}
+        cache_dir = resolve_compile_cache_dir("+".join(devices))
+        if cache_dir is not None:
+            compile_kwargs["CACHE_DIR"] = str(cache_dir)
+        pipeline.compile(text_device, denoise_device, vae_device, **compile_kwargs)
+        return pipeline
 
     def extract_frame_tensors(self, ov_video_result: Any) -> list[np.ndarray]:
         """Extract USM zero-copy frame buffers into standard uint8 RGB numpy arrays.

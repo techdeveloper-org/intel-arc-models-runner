@@ -40,9 +40,11 @@ the measurement was early.
 ## Not verified
 
 - Audio input from a microphone (only a synthesised wav was uploaded).
-- Video generation (`/api/vision/generate-video`, model `ltx-video`): not run, it
-  produces a multi-megabyte clip and was out of scope for this pass.
-- Studio's script/storyboard generation.
+- Semantic quality of generated output (no vision-language check was available:
+  the frame is described by pixel statistics only).
+- Studio's script/storyboard text from the LLM: the local model's answer failed
+  JSON parsing on both runs, so the two scene cards came from the deterministic
+  fallback segmentation in `orchestrator/director.py`, not from the LLM.
 
 ## Studio storyboard (real run)
 
@@ -56,24 +58,73 @@ the measurement was early.
 | first narration | "Welcome to part 1. Today we explore..." |
 | page errors | none |
 
-The storyboard comes from the local model through `/v1/studio/plan`; the cards, the
-count pill and the editable title/narration fields all filled in.
+The request went through `/v1/studio/plan` with the local model loaded for
+planning; the model's answer did not parse as JSON (`JSON parsing/repair failed ...
+engaging deterministic fallback segmentation`), so the two cards are the
+deterministic fallback's output. The cards, the count pill and the editable
+title/narration fields all filled in.
 
-## Video generation: blocked by an incomplete model on this machine
+Repeat run 2026-12-17: 117.1 s, 2 cards, same fallback path, no page errors.
 
-`models/ltx-video` exists but does not contain `model_index.json`, so the engine
-refuses it:
+## Video generation (measured 2026-12-17)
 
-```
-ModelLoadError: Failed to load video model at 'D:\ai-models\arc-runner\ltx-video'
-on device 'GPU': Check 'file.is_open()' failed ... Failed to open
-"D:\ai-models\arc-runner\ltx-video\model_index.json"
-```
+Model on disk: `D:\ai-models\arc-runner\ltx-video-int8` (LTX-Video 2B, OpenVINO
+INT8, 6.7 GB: text encoder 4.5 GB, transformer 1.9 GB, VAE decoder 230 MB, VAE
+encoder 174 MB, tokenizer 5.5 MB). The default model id `ltx-video` pointed at an
+empty folder; the route now falls back to an installed candidate that has
+`model_index.json`.
 
-That is an honest machine state, not a UI defect: the pane sent the request, the
-worker ran, and the error surfaced. To verify video the model folder needs to be
-completed (or re-downloaded with `local_dir` like the other weights).
+### Where each component can run (Arc iGPU, 15.4 GB shared memory)
+
+`openvino.Core().compile_model(part, "GPU")` on each part alone:
+
+| Part | GPU compile |
+|---|---|
+| transformer | ok, 66.76 s |
+| vae_decoder | ok, 40.33 s |
+| vae_encoder | ok, 15.64 s |
+| text_encoder (T5, 4.5 GB) | process abort (`Abort was called at 844 line in file:`); the whole-pipeline GPU compile fails with `ProgramBuilder build failed` / `Can not allocate 16777216 bytes for USM Device, error: -5` |
+
+So the text encoder runs on the CPU and the transformer and VAE run on the GPU
+(`text_encode_device=CPU`, `transformer_device=GPU`, `vae_device=GPU`).
+
+### Engine runs (text encoder CPU, transformer + VAE GPU)
+
+| Reading | Value |
+|---|---|
+| load, first compile (no cache) | 436.63 s |
+| load, device-keyed compile cache warm | 196.90 s |
+| first clip in a cold process (17 frames, 512x512, 8 steps, guidance 3.0, seed 1234, 24 fps) | 310.65 s |
+| same clip in a warm process, run 1 | 88.58 s |
+| same clip in the same process, run 2 | 95.54 s |
+| output | 23,696 / 23,751 / 23,835 byte mp4 files, 17 frames, 24 fps, 512x512 (OpenCV decode) |
+| middle frame | 43,967 unique colours, mean 119.75, std 50.98, mean abs diff first-last 0.936 |
+| reported stages | denoise 3.57 s (446 ms/step), VAE decoder 30.1 s, text encoder 0.0 s - the stage sum is smaller than the wall time; the CPU text encode is not reported |
+
+The clip's content was not checked semantically (pixel statistics only).
+
+### HTTP route and the studio pane
+
+| Reading | Value |
+|---|---|
+| `POST /api/vision/generate-video`, default `model_id`, CPU fallback path (before the per-component fields) | 200, `video/mp4`, 23,539 bytes, `X-Latency-Sec` 384.897 |
+| studio video pane, same defaults (16 frames, 16 fps, 25 steps, guidance 7.5), CPU fallback path | playable `<video>` element shown after 852.4 s, no page errors |
+| studio flow with the per-component GPU path (storyboard LLM still loaded) | not completed on this 16 GB machine: 0.5 GB free RAM, no result after 12 min, run stopped |
+
+Fixes in this pass:
+
+1. `VideoEngineConfig.text_encode_device / transformer_device / vae_device` were
+   accepted and never used. `load_model` now compiles each component on its device
+   (`Text2VideoPipeline.compile(text, denoise, vae)`), reports the real device mix,
+   and passes a device-keyed `CACHE_DIR`.
+2. `POST /api/vision/generate-video` accepts the three component device fields and
+   resolves the default model to an installed LTX folder that has `model_index.json`;
+   the studio pane sends `text_encode_device: "CPU"`.
+3. The compile cache root is `ARC_CACHE_DIR`. A shell without it wrote 7.4 GB into
+   `C:\Users\techd\.arc-runner\cache\ov_cache` during these runs; that folder was
+   removed and the runs use `D:\ai-models\arc-runner-cache`.
 
 Two capture notes: the video sub-pane is hidden until its subnav button is pressed
 (`#btn-subnav-vid`), and a second run on the same port fails with WinError 10048
-until the first server exits.
+until the first server exits. The capture now waits for `videoWidth > 0` and a
+finite `duration`, because the first blob frame arrives before metadata is loaded.

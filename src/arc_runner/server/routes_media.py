@@ -12,7 +12,7 @@ import io
 from pathlib import Path
 import tempfile
 import time
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -26,6 +26,43 @@ from arc_runner.server.worker import get_worker
 logger = get_logger(__name__)
 
 router = APIRouter(prefix="/api", tags=["Media Modalities"])
+
+VIDEO_MODEL_CANDIDATES = ("ltx-video", "ltx-video-int8")
+
+
+def _resolve_video_model_dir(model_mgr: Any, model_id: str) -> Path:
+    """Resolve the LTX-Video directory, falling back to an installed candidate that has weights.
+
+    The studio asks for the default 'ltx-video', but the installed weights can live in any of the
+    LTX candidate folders (for example 'ltx-video-int8'). A folder without ``model_index.json``
+    cannot load, so the first candidate folder that has one is used instead. When no candidate has
+    weights the requested folder is returned unchanged so the load error names it.
+
+    Args:
+        model_mgr: Server ModelManager resolving model ids to directories.
+        model_id: Requested model id or filesystem path.
+
+    Returns:
+        Path: Directory holding the video model to load.
+    """
+    try:
+        resolved = model_mgr.resolve_model_path(model_id) if hasattr(model_mgr, "resolve_model_path") else Path(model_id)
+    except Exception:
+        resolved = Path(model_id).resolve()
+    if (resolved / "model_index.json").is_file():
+        return resolved
+    for name in VIDEO_MODEL_CANDIDATES:
+        try:
+            candidate = model_mgr.resolve_model_path(name)
+        except Exception:
+            continue
+        if candidate != resolved and (candidate / "model_index.json").is_file():
+            logger.info(
+                "Video model fallback: requested folder has no model_index.json",
+                extra={"requested": str(resolved), "resolved": str(candidate), "candidate": name},
+            )
+            return candidate
+    return resolved
 
 
 class TranscribeRequest(BaseModel):
@@ -63,12 +100,20 @@ class GenerateImageRequest(BaseModel):
 
 
 class GenerateVideoRequest(BaseModel):
-    """Payload for text-to-video motion synthesis."""
+    """Payload for text-to-video motion synthesis.
+
+    The text encoder (T5 for LTX-Video) does not fit on a 15 GB shared-memory Arc iGPU, so a
+    request can put it on the CPU while the transformer and the VAE run on the GPU. A component
+    field left unset uses ``device``.
+    """
 
     prompt: str = Field(..., min_length=1)
     negative_prompt: Optional[str] = None
     model_id: str = "ltx-video"
     device: str = "GPU"
+    text_encode_device: Optional[Literal["GPU", "CPU"]] = None
+    transformer_device: Optional[Literal["GPU", "CPU"]] = None
+    vae_device: Optional[Literal["GPU", "CPU"]] = None
     frames: int = Field(16, ge=8, le=128)
     fps: int = Field(16, ge=8, le=60)
     steps: int = Field(25, ge=1, le=100)
@@ -196,9 +241,20 @@ async def synthesize_speech(payload: TTSRequest, request: Request) -> Response:
         raise hidden_error("speech synthesis failed", exc, "Speech synthesis failed", model=payload.model_id) from exc
 
 
-@router.get("/vision/models")
+@router.get(
+    "/vision/models",
+    operation_id="list_vision_models",
+    responses={500: {"description": "Model directory could not be read"}},
+)
 async def list_vision_models(request: Request) -> dict[str, Any]:
-    """List locally installed text-to-image models for the vision pane."""
+    """List locally installed text-to-image models for the vision pane.
+
+    Args:
+        request: FastAPI HTTP request carrying the model manager.
+
+    Returns:
+        dict[str, Any]: Installed model folder names and the default one.
+    """
     model_mgr = request.app.state.model_manager
     models_dir = Path(getattr(model_mgr, "models_dir", Path("models")))
     installed = sorted(
@@ -295,11 +351,15 @@ async def generate_video(payload: GenerateVideoRequest, request: Request) -> Res
             VideoGenerationRequest,
         )
 
-        try:
-            resolved_model = model_mgr.resolve_model_path(payload.model_id) if hasattr(model_mgr, "resolve_model_path") else Path(payload.model_id)
-        except Exception:
-            resolved_model = Path(payload.model_id).resolve()
-        cfg = VideoEngineConfig(device=payload.device, default_steps=payload.steps, default_guidance_scale=payload.guidance_scale)
+        resolved_model = _resolve_video_model_dir(model_mgr, payload.model_id)
+        cfg = VideoEngineConfig(
+            device=payload.device,
+            text_encode_device=payload.text_encode_device,
+            transformer_device=payload.transformer_device,
+            vae_device=payload.vae_device,
+            default_steps=payload.steps,
+            default_guidance_scale=payload.guidance_scale,
+        )
         engine = VideoEngine(config=cfg)
 
         def _run_video() -> tuple[bytes, Any]:

@@ -12,6 +12,7 @@ from typing import Any, List
 import pytest
 
 from arc_runner.core.exceptions import ModelLoadError
+from arc_runner.engine import compile_cache
 from arc_runner.engine import openvino_engine as oe
 from arc_runner.engine.openvino_engine import OpenVINOGenAIEngine
 
@@ -66,7 +67,7 @@ def model_dir(tmp_path: Path) -> Path:
 
 def test_build_ov_properties_cache_dir_absolute_independent_of_cwd_ok(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ARC_CACHE_DIR", raising=False)
-    monkeypatch.setattr(oe, "DEFAULT_CACHE_DIR", tmp_path / "home_cache")
+    monkeypatch.setattr(compile_cache, "DEFAULT_CACHE_DIR", tmp_path / "home_cache")
     first = tmp_path / "a"
     second = tmp_path / "b"
     first.mkdir()
@@ -218,7 +219,7 @@ def test_load_model_unwritable_cache_still_loads_without_cache_ok(tmp_path: Path
 
 @pytest.mark.parametrize("raw,suffix", [("", "CPU"), ("   ", "CPU")])
 def test_build_ov_properties_empty_env_uses_default_root_ok(raw: str, suffix: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(oe, "DEFAULT_CACHE_DIR", tmp_path / "dflt")
+    monkeypatch.setattr(compile_cache, "DEFAULT_CACHE_DIR", tmp_path / "dflt")
     monkeypatch.setenv("ARC_CACHE_DIR", raw)
     cache = Path(OpenVINOGenAIEngine()._build_ov_properties("CPU", {})["CACHE_DIR"])
     assert cache == tmp_path / "dflt" / "ov_cache" / suffix

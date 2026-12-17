@@ -5,19 +5,15 @@ Intel AI Boost NPUs (stateful MCDM arrays), and host CPUs, with a thread-safe
 Producer-Consumer streaming bridge.
 """
 
-import errno
-import hashlib
 import json
 import os
 import queue
-import re
 import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Union
 
 from arc_runner.core.constants import (
-    DEFAULT_CACHE_DIR,
     DEFAULT_CONTEXT_WINDOW,
     DEFAULT_MAX_NEW_TOKENS,
     DEFAULT_TEMPERATURE,
@@ -39,6 +35,12 @@ from arc_runner.core.exceptions import (
 from arc_runner.core.logging import get_logger
 from arc_runner.engine.base import BaseEngine
 from arc_runner.engine.chat_template import render_chat, thinking_for_tools
+from arc_runner.engine.compile_cache import (
+    CACHE_DIR_ENV,
+    DEVICE_KEY_MAX_LEN,
+    device_key,
+    resolve_compile_cache_dir,
+)
 from arc_runner.engine.context_budget import ContextBudgetMixin
 from arc_runner.engine.kv_cache import KVCacheManager
 from arc_runner.engine.lora_manager import LoRAManager
@@ -51,15 +53,12 @@ from arc_runner.utils.dll_loader import initialize_windows_dll_environment
 logger = get_logger("engine.openvino")
 
 KV_PRECISION_ENV = "ARC_KV_CACHE_PRECISION"
-CACHE_DIR_ENV = "ARC_CACHE_DIR"
 WARMUP_ENV = "ARC_WARMUP_ON_LOAD"
 PREFIX_CACHING_ENV = "ARC_PREFIX_CACHING"
-DEVICE_KEY_MAX_LEN = 64
 WARMUP_PROMPT = "Hello."
 WARMUP_MAX_NEW_TOKENS = 4
-_RESERVED_DEVICE_NAMES = frozenset({"CON", "PRN", "AUX", "NUL"} | {f"COM{i}" for i in range(1, 10)} | {f"LPT{i}" for i in range(1, 10)})
-_INVALID_KEY_CHARS = re.compile(r"[^A-Za-z0-9._-]")
 _NPU_OVER_CAP_LIBRARY_MSG = 'Set the "MAX_PROMPT_LEN" config option to increase the limit.'
+
 
 DEVICE_FAMILIES = ("GPU", "NPU", "CPU")
 COMPOSED_DEVICE_PREFIXES = ("HETERO:", "MULTI:", "AUTO:")
@@ -95,27 +94,6 @@ def normalize_device_string(device: str) -> str:
     if candidate.startswith(DEVICE_FAMILIES) and "," not in candidate:
         return candidate
     raise DeviceNotFoundError(device, list(DEVICE_FAMILIES))
-
-
-def device_key(device: str, max_len: int = DEVICE_KEY_MAX_LEN) -> str:
-    """Turn a device string into a stable, Windows-safe directory name.
-
-    Args:
-        device: Device string such as 'GPU.0' or 'AUTO:GPU,CPU'.
-        max_len: Maximum key length; longer keys are truncated with a hash suffix.
-
-    Returns:
-        str: Non-empty upper-case key made of letters, digits, dot, underscore and hyphen.
-    """
-    digest = hashlib.sha256(device.encode("utf-8")).hexdigest()[:8].upper()
-    key = _INVALID_KEY_CHARS.sub("_", device.upper()).strip("._ ")
-    if not key:
-        key = f"DEVICE_{digest}"
-    if key.split(".", 1)[0] in _RESERVED_DEVICE_NAMES:
-        key = "_" + key
-    if len(key) > max_len:
-        key = f"{key[: max_len - 9]}_{hashlib.sha256(key.encode('utf-8')).hexdigest()[:8].upper()}"
-    return key
 
 
 class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
@@ -368,20 +346,7 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         Returns:
             Optional[Path]: The directory, or None (after a WARNING) if it cannot be created or written.
         """
-        raw = os.environ.get(CACHE_DIR_ENV, "").strip()
-        root = Path(os.path.abspath(os.path.expanduser(raw))) if raw else Path(os.path.abspath(DEFAULT_CACHE_DIR / "ov_cache"))
-        target = root / device_key(device)
-        try:
-            target.mkdir(parents=True, exist_ok=True)
-            if not os.access(target, os.W_OK):
-                raise PermissionError(errno.EACCES, "cache directory is not writable")
-        except OSError as exc:
-            logger.warning(
-                "Compile cache disabled: directory unusable",
-                extra={"cache_dir": str(target), "device": device, "reason": str(exc), "errno": str(exc.errno)},
-            )
-            return None
-        return target
+        return resolve_compile_cache_dir(device)
 
     def _build_ov_properties(self, device: str, overrides: Dict[str, Any]) -> Dict[str, Any]:
         """Build OpenVINO pipeline properties for a device.

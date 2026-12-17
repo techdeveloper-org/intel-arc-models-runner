@@ -327,7 +327,7 @@ class LoRAAdapterResponse(BaseModel):
     """Metadata response for a discovered or loaded LoRA adapter."""
 
     adapter_id: str = Field(description="Unique identifier of adapter")
-    adapter_path: str = Field(description="Filesystem path of adapter directory or container")
+    adapter_path: str = Field(description="Adapter directory or container name, without a host path")
     base_model_name: str = Field(description="Base model architecture or identifier")
     rank: int = Field(description="Low-rank dimension r")
     alpha: float = Field(description="LoRA scaling parameter alpha")

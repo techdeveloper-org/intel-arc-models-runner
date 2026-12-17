@@ -41,7 +41,7 @@ def _to_response_dto(meta: LoRAAdapterMetadata) -> LoRAAdapterResponse:
     """
     return LoRAAdapterResponse(
         adapter_id=meta.adapter_id,
-        adapter_path=str(meta.adapter_path),
+        adapter_path=meta.adapter_path.name,
         base_model_name=meta.base_model_name,
         rank=meta.rank,
         alpha=meta.alpha,

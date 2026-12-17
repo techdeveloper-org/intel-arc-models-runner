@@ -3186,7 +3186,8 @@ function initVisionStudio() {
                         prompt: prompt,
                         frames: frames,
                         fps: fps,
-                        device: 'GPU'
+                        device: 'GPU',
+                        text_encode_device: 'CPU'
                     })
                 });
 
