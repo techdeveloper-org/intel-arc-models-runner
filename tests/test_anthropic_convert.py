@@ -551,3 +551,15 @@ def test_build_prompt_no_tools_still_uses_engine_template_hook_with_empty_tools(
 
     assert build_prompt(Hooked(), parsed) == "TEMPLATED"
     assert seen["tools"] == []
+
+
+def test_usage_log_line_reports_measured_counts_and_survives_missing_keys() -> None:
+    """The egress log must show measured prompt/output tokens so context-window sizing is diagnosable."""
+    from arc_runner.server.routes_anthropic import usage_log_line
+
+    line = usage_log_line("qwen3-4b", {"input_tokens": 30112, "output_tokens": 87}, streamed=True)
+    assert "model=qwen3-4b" in line and "input_tokens=30112" in line and "output_tokens=87" in line
+    assert "stream=True" in line
+
+    unmeasured = usage_log_line("qwen3-4b", {}, streamed=False)
+    assert "input_tokens=0" in unmeasured and "stream=False" in unmeasured

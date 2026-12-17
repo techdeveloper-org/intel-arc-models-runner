@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.40.0
+version: 1.41.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,16 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-17 (CLI, part 5) — issue #42: measured token visibility, multi-turn tools verified
+
+The multi-turn agentic run worked in one pass: qwen3-4b emitted Write, Edit and Read tool_use
+blocks in a single turn, all three executed, and the read-back answer matched the file on disk
+(19.9 s warm). The Anthropic egress log now carries a measured `messages usage` line
+(`usage_log_line`, red-first test) with input_tokens/output_tokens per request. Measured on a
+trimmed launcher turn: input_tokens 11,968 - so ARC_CONTEXT_WINDOW=32768 holds ~18k headroom,
+and the earlier prompt-too-long failure came from a manual run without the launcher trims.
+
+Not done: qwen3-8b as the agent model; a longer autonomous session.
 ## Session 2026-12-17 (CLI, part 4) — issue #42: Claude Code end-to-end VERIFIED on a local model
 
 Claude Code 2.1.336 headless (`-p`, `--output-format stream-json`) ran against `arc-runner serve`
@@ -590,3 +600,4 @@ python scripts/validate_bench_json.py
 | 1.38.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 3: ARC_THINKING governs plain chat (34-36x wall-time cut on qwen3), compile and pip caches moved to D | thinking blocks burned the answer budget on plain chat | pending |
 | 1.39.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 3 revision history row added | delivery checks require a row per version | pending |
 | 1.40.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 4: Claude Code end-to-end verified on qwen3-4b, Anthropic no-tool path templated | Claude Code against the runner was the biggest unknown | pending |
+| 1.41.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 5: measured token log on the Anthropic route, multi-turn tools verified | token counts were invisible at the boundary | pending |

@@ -188,6 +188,26 @@ def _tool_names(parsed: ParsedRequest) -> Set[str]:
     return set() if parsed.tool_choice_none else {tool.name for tool in parsed.tools}
 
 
+def usage_log_line(model: str, usage: Dict[str, int], streamed: bool) -> str:
+    """Build the measured-token log line for a finished Messages request.
+
+    The context window is a software budget, so a boundary-close Claude Code prompt is only
+    diagnosable when the measured prompt token count of each turn is visible in the log.
+
+    Args:
+        model: Model identifier the request named.
+        usage: The usage mapping built by ``_usage``; a missing count means unmeasured.
+        streamed: Whether the answer went out as server-sent events.
+
+    Returns:
+        str: One log line naming the model, stream flag and measured token counts.
+    """
+    return (
+        f"messages usage: model={model} stream={streamed} "
+        f"input_tokens={usage.get('input_tokens', 0)} output_tokens={usage.get('output_tokens', 0)}"
+    )
+
+
 def _usage(telemetry: Optional[EngineTelemetry], prompt_tokens: Optional[int] = None) -> Dict[str, int]:
     """Build an Anthropic usage object from measured counts only.
 
@@ -398,6 +418,7 @@ async def _sse_body(
         for event in writer.close_text() + writer.empty_block_if_none():
             yield event
         usage = _usage(telemetry, final_prompt_tokens)
+        logger.info(usage_log_line(parsed.model, usage, streamed=True))
         if telemetry is not None and telemetry.metrics_source != "unavailable":
             manager.record_generation_metrics(telemetry.total_tokens)
         if writer.tool_blocks:
@@ -537,6 +558,7 @@ async def create_message(raw_request: Request, manager: ModelManager = Depends(g
     if telemetry.metrics_source != "unavailable":
         manager.record_generation_metrics(telemetry.total_tokens)
     usage = _usage(telemetry)
+    logger.info(usage_log_line(parsed.model, usage, streamed=False))
     segments = parse_tool_calls(text, _tool_names(parsed))
     blocks = _segments_to_blocks(segments, text)
     if segments is not None:
