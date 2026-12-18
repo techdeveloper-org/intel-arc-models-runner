@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.47.0
+version: 1.48.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,28 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 12) — issue #42: two more GenAI property defects fixed; CB speculative reached; NPU draft wall measured
+
+Multi-turn Claude Code marathon on qwen3-4b: 5 assistant turns, 4 tool uses, files created, but
+the model wrote an incomplete slugify (missed the space-to-hyphen and non-alphanumeric rules) and
+ended instead of iterating after a test failure; a retry emitted a raw JSON tool call as text -
+small-model agentic reliability remains the limiter, the runner plumbing is not.
+
+Two more GenAI source defects fixed and pushed (openvino.genai 29b2eb9): the LLMPipeline fallback
+passed draft_model and scheduler_config into the Stateful pipeline (plugin abort, draft ignored),
+and ContinuousBatchingPipelineImpl::compile_model let a surviving scheduler_config reach the
+device plugin. After both fixes the crash repro constructs cleanly and the ContinuousBatching
+speculative path (draft-GPU + scheduler_config) runs and answers correctly.
+
+Measured: CB speculative with a GPU-colocated draft reaches 83.6 chars/s against the 105.6 plain
+baseline - closer than every Stateful variant but still a loss. The wall is the draft itself:
+0.6B runs at 14.0 tok/s on the NPU (slower than the 4B target on the GPU) and 46.2 tok/s on the
+GPU, where it steals cycles from the main model. On this Core Ultra 5 125H, speculative decoding
+loses in every measured combination; the champion stays plain qwen3-4b on the GPU CB adapter.
+
+Not done: NPU draft throughput audit (14 tok/s is the NPU-readiness blocker the maintainer wants
+attacked); spec perf-metrics telemetry; the CB speculative EOS/stop handling audit (the greedy
+trim fix landed in the Stateful fast_draft path).
 ## Session 2026-12-18 (CLI, part 11) — issue #42: speculative speed matrix measured — plain GPU wins on this silicon
 
 With correctness restored, the full speculative matrix was measured on the same 192-token
@@ -724,3 +746,4 @@ python scripts/validate_bench_json.py
 | 1.45.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 9: agentic tool-call harness, first battery 6/6 | tool-call quality had no measurement | pending |
 | 1.46.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 10: GenAI greedy EOS-trim fix, speculative 5/5 restored | the defect was in the GenAI build, not the runner | pending |
 | 1.47.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 11: speculative speed matrix - plain GPU wins, NPU draft slower than target | speed claims needed numbers, not hopes | pending |
+| 1.48.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 12: two GenAI property fixes, CB speculative reached, NPU draft wall measured | crash repro narrowed to the NPU draft compile | pending |
