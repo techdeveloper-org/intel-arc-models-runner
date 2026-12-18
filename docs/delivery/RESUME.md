@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.44.0
+version: 1.45.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,17 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 9) — issue #42: agentic tool-call harness, first battery green
+
+New scripts/agent_eval_harness.py measures the dimension arc_local_eval does not: tool-call
+quality on the Anthropic route - single call with typed args, correct tool choice, refusing to
+call when unneeded, using a tool_result turn, parallel calls. Auto-graded from the response body,
+results to docs/benchmarks/quality/agent_eval_<stamp>.json (schema agent_eval.v1).
+
+First measured battery (qwen3-4b GPU): 6/6 in 10.1 s total; qwen3-1.7b 6/6 in 57.4 s. Tool-calling
+quality - the dimension Claude Code depends on - is fully green on the champion model.
+
+Not done: repeats >1 for flakiness, qwen3-8b battery, wiring the harness into the delivery checks.
 ## Session 2026-12-18 (CLI, part 8) — issue #42: speculative corruption root-caused to state leaks, prompt-lookup mode wired
 
 The speculative corruption was reproduced at the raw openvino_genai level and bisected for hours.
@@ -664,3 +675,4 @@ python scripts/validate_bench_json.py
 | 1.42.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 6: library-agent bridge, effort matrix, multi-agent quality verdict | global library agents had no local path | pending |
 | 1.43.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 7: ARC_DRAFT_MODEL wired, speculative pair measured 0/5, model matrix completed | heterogeneous speedup was unreachable from any route | pending |
 | 1.44.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 8: speculative corruption root-caused (state leak + factory fall-through), ARC_SPEC_MODE wired | the draft models were never at fault | pending |
+| 1.45.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 9: agentic tool-call harness, first battery 6/6 | tool-call quality had no measurement | pending |

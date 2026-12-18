@@ -1,0 +1,103 @@
+{
+  "schema": "agent_eval.v1",
+  "generated_at": "2026-12-18T09:40:48.182252+00:00",
+  "route": "/v1/messages with tools",
+  "cases": [
+    "tool_single_call",
+    "tool_correct_choice",
+    "tool_no_call_needed",
+    "tool_typed_args",
+    "tool_use_result_turn",
+    "tool_parallel_calls"
+  ],
+  "records": [
+    {
+      "model": "qwen3-4b",
+      "cases": [
+        {
+          "id": "tool_single_call",
+          "passed": true,
+          "wall_s": 1.755,
+          "observed": "calculator"
+        },
+        {
+          "id": "tool_correct_choice",
+          "passed": true,
+          "wall_s": 2.022,
+          "observed": "web_search"
+        },
+        {
+          "id": "tool_no_call_needed",
+          "passed": true,
+          "wall_s": 0.471,
+          "observed": "end_turn"
+        },
+        {
+          "id": "tool_typed_args",
+          "passed": true,
+          "wall_s": 1.657,
+          "observed": "write_file"
+        },
+        {
+          "id": "tool_use_result_turn",
+          "passed": true,
+          "wall_s": 2.231,
+          "observed": "end_turn"
+        },
+        {
+          "id": "tool_parallel_calls",
+          "passed": true,
+          "wall_s": 2.01,
+          "observed": "calculator"
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "wall_total_s": 10.146
+    },
+    {
+      "model": "qwen3-1.7b-int4-ov",
+      "cases": [
+        {
+          "id": "tool_single_call",
+          "passed": true,
+          "wall_s": 50.955,
+          "observed": "calculator"
+        },
+        {
+          "id": "tool_correct_choice",
+          "passed": true,
+          "wall_s": 1.779,
+          "observed": "web_search"
+        },
+        {
+          "id": "tool_no_call_needed",
+          "passed": true,
+          "wall_s": 0.353,
+          "observed": "end_turn"
+        },
+        {
+          "id": "tool_typed_args",
+          "passed": true,
+          "wall_s": 1.155,
+          "observed": "write_file"
+        },
+        {
+          "id": "tool_use_result_turn",
+          "passed": true,
+          "wall_s": 1.568,
+          "observed": "end_turn"
+        },
+        {
+          "id": "tool_parallel_calls",
+          "passed": true,
+          "wall_s": 1.548,
+          "observed": "calculator"
+        }
+      ],
+      "passed": 6,
+      "total": 6,
+      "wall_total_s": 57.358
+    }
+  ]
+}
