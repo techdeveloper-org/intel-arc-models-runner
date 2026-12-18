@@ -115,6 +115,14 @@ def telemetry_from_perf_metrics(
         logger.warning("perf_metrics unavailable, reporting no timing values: %s", exc)
         return telemetry_unavailable(model_id, device, elapsed_sec, **extra)
 
+    # Speculative-decoding metrics can aggregate a negative TTFT mean (draft and main
+    # streams share the counter list). A negative time-to-first-token is not a
+    # measurement; flag it invalid so the prompt/decode wall split reports zeros
+    # instead of a negative prompt_eval_duration downstream.
+    ttft_valid = ttft_ms >= 0.0
+    if not ttft_valid:
+        ttft_ms = 0.0
+
     return EngineTelemetry(
         model_id=model_id,
         device=device,
@@ -123,7 +131,7 @@ def telemetry_from_perf_metrics(
         total_tokens=gen_tokens,
         total_latency_ms=round(gen_dur_ms, 2),
         metrics_source="ov_perf_metrics",
-        is_ttft_valid=True,
+        is_ttft_valid=ttft_valid,
         is_tps_valid=True,
         prompt_tokens=_optional_int(perf_metrics, "get_num_input_tokens"),
         tpot_ms=_optional_mean(perf_metrics, "get_tpot"),

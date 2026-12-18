@@ -45,6 +45,20 @@ def test_telemetry_from_perf_metrics_reports_prompt_tokens_tpot_and_derived_deco
     assert telemetry.decode_tokens_per_second == 40.0
 
 
+def test_telemetry_from_perf_metrics_marks_negative_ttft_invalid() -> None:
+    """E5: a negative TTFT mean from speculative metrics is not a measurement; the field
+    must be flagged invalid so the prompt/decode wall split reports zeros instead of a
+    negative prompt_eval_duration that poisons downstream prefill_tok_s division."""
+
+    class _NegativeTtft(_Metrics):
+        def get_ttft(self) -> Any:
+            return SimpleNamespace(mean=-409.0)
+
+    telemetry = telemetry_from_perf_metrics(_NegativeTtft(), "m", "GPU", 0.6)
+    assert telemetry.is_ttft_valid is False
+    assert telemetry.ttft_ms == 0.0
+
+
 def test_decode_rate_returns_zero_when_not_derivable() -> None:
     """E5: fewer than two tokens or no decode time yields 0.0, never a guess."""
     assert _decode_rate(1, 500.0, 100.0) == 0.0
