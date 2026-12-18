@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.42.0
+version: 1.43.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,26 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 7) — issue #42: ARC_DRAFT_MODEL wired, heterogeneous pair measured broken, champion confirmed
+
+ARC_DRAFT_MODEL/ARC_DRAFT_DEVICE/ARC_DRAFT_GAMMA now reach get_or_load_engine from every route
+(Anthropic, OpenAI, Ollama; red-first tests in tests/test_model_manager.py; 273 green). The hybrid
+speculative pair was then measured for the first time through the API battery: qwen3-4b GPU target
+plus qwen3-0.6b NPU draft scored 0/5 with corrupted chat text (prompt echo with foreign "Human:"
+turns). A direct two-variant smoke test showed rolling_acceptance_rate 0.0 for both the NPU draft
+and prompt-lookup modes - the draft contributes nothing when clean and the accepted tokens corrupt
+output when they fire; the defect sits in the GenAI draft pipeline internals (tokenizer alignment
+of accepted tokens), not in the wiring.
+
+Model matrix completed on the Arc iGPU (docs/benchmarks/quality/local_eval_20261218T060459Z.json):
+qwen3-4b 5/5 at 22.95 tok/s decode is the champion; qwen3-1.7b 5/5 at 18.56 tok/s is the fast
+fallback; qwen-2.5-coder-3b 4/5 at 28.43 tok/s misses one arithmetic case; qwen3-8b is 5/5 after
+the thinking fix but 12.63 tok/s. Also measured: qwen3-4b native window is 40960, and the earlier
+medium-effort "hang" did not reproduce (11 min session, correct answer) - it was transient, not
+reproduced with instrumentation present.
+
+Not done: fixing the GenAI draft acceptance/tokenizer defect (ARC_DRAFT_MODEL stays opt-in);
+MULTI/HETERO composition benchmarks for concurrent throughput via the CB scheduler.
 ## Session 2026-12-17/18 (CLI, part 6) — issue #42: library-agent bridge, effort matrix, multi-agent quality
 
 New `scripts/run-library-agent.sh` flattens a claude-global-library agent onto the runner
@@ -619,3 +639,4 @@ python scripts/validate_bench_json.py
 | 1.40.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 4: Claude Code end-to-end verified on qwen3-4b, Anthropic no-tool path templated | Claude Code against the runner was the biggest unknown | pending |
 | 1.41.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 5: measured token log on the Anthropic route, multi-turn tools verified | token counts were invisible at the boundary | pending |
 | 1.42.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 6: library-agent bridge, effort matrix, multi-agent quality verdict | global library agents had no local path | pending |
+| 1.43.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 7: ARC_DRAFT_MODEL wired, speculative pair measured 0/5, model matrix completed | heterogeneous speedup was unreachable from any route | pending |

@@ -169,3 +169,68 @@ class TestUnloadAllClearsAllCaches:
         assert "my-model:GPU" not in mm._vision_cache, (
             "unload_model must remove vision cache entry for model_id"
         )
+
+
+def test_speculative_from_env_shouldReturnEmpty_whenUnset(monkeypatch=None):
+    """Without ARC_DRAFT_MODEL the routes must keep the plain single-engine path."""
+    import os
+    from arc_runner.server.model_manager import speculative_from_env
+
+    saved = {k: os.environ.get(k) for k in ("ARC_DRAFT_MODEL", "ARC_DRAFT_DEVICE", "ARC_DRAFT_GAMMA")}
+    try:
+        for k in saved:
+            os.environ.pop(k, None)
+        assert speculative_from_env() == {}
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+
+
+def test_speculative_from_env_shouldParseValidTriple():
+    """A set ARC_DRAFT_MODEL maps onto the speculative keyword arguments with defaults."""
+    import os
+    from arc_runner.server.model_manager import speculative_from_env
+
+    saved = {k: os.environ.get(k) for k in ("ARC_DRAFT_MODEL", "ARC_DRAFT_DEVICE", "ARC_DRAFT_GAMMA")}
+    try:
+        os.environ["ARC_DRAFT_MODEL"] = "qwen3-0.6b-int4-ov-npu-certified"
+        os.environ.pop("ARC_DRAFT_DEVICE", None)
+        os.environ["ARC_DRAFT_GAMMA"] = "4"
+        config = speculative_from_env()
+        assert config == {
+            "draft_model_id": "qwen3-0.6b-int4-ov-npu-certified",
+            "draft_device": "NPU",
+            "gamma": 4,
+        }
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+            else:
+                os.environ.pop(k, None)
+
+
+def test_speculative_from_env_shouldRejectBadGammaAndDevice():
+    """Invalid values must fail loudly like ARC_CONTEXT_WINDOW, not silently degrade quality."""
+    import os
+    import pytest
+    from arc_runner.core.exceptions import ConfigurationError
+    from arc_runner.server.model_manager import speculative_from_env
+
+    saved = {k: os.environ.get(k) for k in ("ARC_DRAFT_MODEL", "ARC_DRAFT_DEVICE", "ARC_DRAFT_GAMMA")}
+    try:
+        os.environ["ARC_DRAFT_MODEL"] = "qwen3-0.6b-int4-ov-npu-certified"
+        os.environ["ARC_DRAFT_GAMMA"] = "0"
+        with pytest.raises(ConfigurationError):
+            speculative_from_env()
+        os.environ["ARC_DRAFT_GAMMA"] = "4"
+        os.environ["ARC_DRAFT_DEVICE"] = "TPU"
+        with pytest.raises(ConfigurationError):
+            speculative_from_env()
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+            else:
+                os.environ.pop(k, None)

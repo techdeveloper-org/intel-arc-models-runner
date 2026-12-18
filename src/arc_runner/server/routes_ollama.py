@@ -24,7 +24,7 @@ from arc_runner.engine.models import GenerationConfig, LoRAAdapterSpec
 from arc_runner.hub.downloader import DownloadProgress
 from arc_runner.hub.manager import HubManager
 from arc_runner.server.errors import hidden_error, load_failure_to_http, model_not_found_detail
-from arc_runner.server.model_manager import ModelManager
+from arc_runner.server.model_manager import ModelManager, speculative_from_env
 from arc_runner.server.routes_openai import _forward_job_failure, _stream_failure
 from arc_runner.server.worker import AsyncTokenStream, JobContext, LoadPhaseError, get_worker
 from arc_runner.server.schemas import (
@@ -399,7 +399,7 @@ async def _run_blocking(
     cb_scheduler = getattr(raw_request.app.state, "cb_scheduler", None)
 
     def run(ctx: JobContext) -> Any:
-        engine = ctx.load(lambda: manager.get_or_load_engine(model, device=device))
+        engine = ctx.load(lambda: manager.get_or_load_engine(model, device=device, **speculative_from_env()))
         if cb_scheduler is not None and hasattr(cb_scheduler, "add_request"):
             cb_scheduler.add_request(f"gen-{time.time_ns()}", prompt, gen_config)
         if batch_pipeline and hasattr(batch_pipeline, "prefix_cache"):
@@ -450,7 +450,7 @@ async def _open_stream(
 
     def run_stream(ctx: JobContext) -> None:
         try:
-            engine = ctx.load(lambda: manager.get_or_load_engine(model, device=device))
+            engine = ctx.load(lambda: manager.get_or_load_engine(model, device=device, **speculative_from_env()))
             if cb_scheduler is not None and hasattr(cb_scheduler, "add_request"):
                 cb_scheduler.add_request(f"stream-{time.time_ns()}", prompt, gen_config)
             if batch_pipeline and hasattr(batch_pipeline, "prefix_cache"):

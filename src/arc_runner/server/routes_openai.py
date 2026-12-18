@@ -22,7 +22,7 @@ from arc_runner.core.logging import get_logger
 from arc_runner.engine.chat_template import render_chat, thinking_for_chat
 from arc_runner.engine.models import GenerationConfig
 from arc_runner.server.errors import hidden_error, load_failure_to_http, model_not_found_detail
-from arc_runner.server.model_manager import ModelManager
+from arc_runner.server.model_manager import ModelManager, speculative_from_env
 from arc_runner.server.worker import AsyncTokenStream, JobContext, LoadPhaseError, get_worker
 from arc_runner.server.schemas import (
     OpenAIChatCompletionChoice,
@@ -273,7 +273,7 @@ async def chat_completions(
 
     def load_engine(ctx: JobContext) -> Any:
         """Load the engine and prime the prefix cache; runs on the worker thread."""
-        engine = ctx.load(lambda: manager.get_or_load_engine(request.model, device="GPU"))
+        engine = ctx.load(lambda: manager.get_or_load_engine(request.model, device="GPU", **speculative_from_env()))
         if batch_pipeline and hasattr(batch_pipeline, "prefix_cache"):
             match_prefix_with_real_tokens(batch_pipeline, engine, chat_prompt)
         return engine

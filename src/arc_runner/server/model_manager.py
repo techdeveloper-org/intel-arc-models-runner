@@ -13,6 +13,7 @@ import threading
 from typing import Any, Dict, List, Optional, Union
 
 from arc_runner.core.exceptions import (
+    ConfigurationError,
     ArcRunnerError,
     ModelNotFoundError,
 )
@@ -34,6 +35,45 @@ DEFAULT_DEVICE_ENV = "ARC_DEFAULT_DEVICE"
 
 
 MODEL_ALIASES_ENV = "ARC_MODEL_ALIASES"
+
+DRAFT_MODEL_ENV = "ARC_DRAFT_MODEL"
+DRAFT_DEVICE_ENV = "ARC_DRAFT_DEVICE"
+DRAFT_GAMMA_ENV = "ARC_DRAFT_GAMMA"
+_VALID_DRAFT_DEVICES = {"NPU", "GPU", "CPU"}
+
+
+def speculative_from_env() -> Dict[str, Any]:
+    """Read the speculative-decoding configuration from the environment.
+
+    The hybrid engine (draft model drafting on one device, target verifying on another) is plumbed
+    through `get_or_load_engine` but no route passed it, so the measured heterogeneous speedup was
+    unreachable from any client. `ARC_DRAFT_MODEL` turns it on for every request; `ARC_DRAFT_DEVICE`
+    (default NPU) and `ARC_DRAFT_GAMMA` (default 4, a positive integer) tune it. Invalid values fail
+    loudly like `ARC_CONTEXT_WINDOW` instead of silently degrading quality.
+
+    Returns:
+        Dict[str, Any]: Empty when `ARC_DRAFT_MODEL` is unset or blank; otherwise the draft_model_id,
+            draft_device and gamma keyword arguments for `get_or_load_engine`.
+
+    Raises:
+        ConfigurationError: When `ARC_DRAFT_GAMMA` is not a positive ASCII integer or
+            `ARC_DRAFT_DEVICE` is not one of NPU, GPU, CPU.
+    """
+    draft_model = os.environ.get(DRAFT_MODEL_ENV, "").strip()
+    if not draft_model:
+        return {}
+    gamma_raw = os.environ.get(DRAFT_GAMMA_ENV, "4").strip()
+    if not gamma_raw or not gamma_raw.isascii() or not gamma_raw.isdigit() or int(gamma_raw) < 1:
+        raise ConfigurationError(
+            f"{DRAFT_GAMMA_ENV} must be a positive integer written with ASCII digits when "
+            f"{DRAFT_MODEL_ENV} is set"
+        )
+    draft_device = os.environ.get(DRAFT_DEVICE_ENV, "NPU").strip().upper()
+    if draft_device not in _VALID_DRAFT_DEVICES:
+        raise ConfigurationError(
+            f"{DRAFT_DEVICE_ENV} must be one of NPU, GPU, CPU when {DRAFT_MODEL_ENV} is set"
+        )
+    return {"draft_model_id": draft_model, "draft_device": draft_device, "gamma": int(gamma_raw)}
 
 
 def resolve_model_alias(model_id: str) -> str:

@@ -36,7 +36,7 @@ from arc_runner.server.anthropic_schemas import (
     new_request_id,
     parse_messages_request,
 )
-from arc_runner.server.model_manager import ModelManager
+from arc_runner.server.model_manager import ModelManager, speculative_from_env
 from arc_runner.server.routes_openai import _forward_job_failure, get_model_manager, measured_usage
 from arc_runner.server.worker import AsyncTokenStream, JobContext, LoadPhaseError, get_worker
 
@@ -480,7 +480,7 @@ async def _open_stream(
     def run_stream(ctx: JobContext) -> None:
         """Load, render the prompt and push every engine chunk into the stream on the worker thread."""
         try:
-            engine = ctx.load(lambda: manager.get_or_load_engine(parsed.model, "GPU"))
+            engine = ctx.load(lambda: manager.get_or_load_engine(parsed.model, "GPU", **speculative_from_env()))
             prompt = build_prompt(engine, parsed)
             config = _build_config(parsed, True)
             finish_reason: Optional[str] = None
@@ -543,7 +543,7 @@ async def create_message(raw_request: Request, manager: ModelManager = Depends(g
 
         def run(ctx: JobContext) -> Tuple[str, EngineTelemetry]:
             """Load, render the prompt and generate once on the worker thread."""
-            engine = ctx.load(lambda: manager.get_or_load_engine(parsed.model, "GPU"))
+            engine = ctx.load(lambda: manager.get_or_load_engine(parsed.model, "GPU", **speculative_from_env()))
             prompt = build_prompt(engine, parsed)
             config = _build_config(parsed, False)
             return engine.generate(prompt, config), engine.get_telemetry()
@@ -594,7 +594,7 @@ async def count_tokens(raw_request: Request, manager: ModelManager = Depends(get
 
         def run(ctx: JobContext) -> Optional[List[int]]:
             """Load the engine and tokenize the exact prompt it would receive, on the worker thread."""
-            engine = ctx.load(lambda: manager.get_or_load_engine(parsed.model, "GPU"))
+            engine = ctx.load(lambda: manager.get_or_load_engine(parsed.model, "GPU", **speculative_from_env()))
             tokenize = getattr(engine, "tokenize", None)
             if not callable(tokenize):
                 return None
