@@ -1,0 +1,355 @@
+{
+  "schema": "coding_bench.v1",
+  "generated_at": "2026-12-14T16:53:47.623452+00:00",
+  "method": "each answer is executed and checked against reference behaviour; pass@1 = greedy, pass@k = at least one of k sampled attempts, consistency = sampled attempts that passed",
+  "tasks": [
+    {
+      "id": "fib",
+      "level": "easy",
+      "prompt": "Write a Python function fib(n) returning the nth Fibonacci number with fib(0)=0, fib(1)=1."
+    },
+    {
+      "id": "fizzbuzz",
+      "level": "easy",
+      "prompt": "Write a Python function fizzbuzz(n) returning a list of strings for 1..n where multiples of 3 are \"Fizz\", of 5 \"Buzz\", of both \"FizzBuzz\", else the number as a string."
+    },
+    {
+      "id": "count_vowels",
+      "level": "easy",
+      "prompt": "Write a Python function count_vowels(s) returning the number of vowels (a, e, i, o, u, case-insensitive) in s."
+    },
+    {
+      "id": "second_largest",
+      "level": "easy",
+      "prompt": "Write a Python function second_largest(nums) returning the second largest distinct value, or None when it does not exist."
+    },
+    {
+      "id": "two_sum",
+      "level": "medium",
+      "prompt": "Write a Python function two_sum(nums, target) returning the two indices of the values that add up to target. Assume exactly one solution."
+    },
+    {
+      "id": "is_palindrome",
+      "level": "medium",
+      "prompt": "Write a Python function is_palindrome(s) returning True when s reads the same forwards and backwards, ignoring case and non-alphanumeric characters."
+    },
+    {
+      "id": "merge_intervals",
+      "level": "medium",
+      "prompt": "Write a Python function merge_intervals(intervals) that merges overlapping [start, end] pairs and returns the merged list sorted by start."
+    },
+    {
+      "id": "group_anagrams",
+      "level": "medium",
+      "prompt": "Write a Python function group_anagrams(words) returning a list of groups, each group a list of words that are anagrams of each other."
+    },
+    {
+      "id": "lru_cache",
+      "level": "hard",
+      "prompt": "Implement a Python class LRUCache with LRUCache(capacity), put(key, value) and get(key), where get returns -1 for a missing key and the least recently used entry is evicted at capacity."
+    },
+    {
+      "id": "top_k_frequent",
+      "level": "hard",
+      "prompt": "Write a Python function top_k_frequent(nums, k) returning the k most frequent values in nums, in any order."
+    },
+    {
+      "id": "rle_round_trip",
+      "level": "hard",
+      "prompt": "Write two Python functions, rle_encode(s) producing run-length encoding such as 'a3b2c1' and rle_decode(encoded) reversing it exactly."
+    },
+    {
+      "id": "spiral_order",
+      "level": "hard",
+      "prompt": "Write a Python function spiral_order(matrix) returning the values of an m x n matrix in clockwise spiral order."
+    }
+  ],
+  "samples_per_task": 1,
+  "results": [
+    {
+      "model": "qwen3-4b",
+      "device": "GPU",
+      "records": [
+        {
+          "task": "fib",
+          "level": "easy",
+          "sample": 0,
+          "passed": false,
+          "detail": "no fib",
+          "wall_s": 123.48,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "fib",
+          "level": "easy",
+          "sample": 1,
+          "passed": false,
+          "detail": "no fib",
+          "wall_s": 37.08,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "fizzbuzz",
+          "level": "easy",
+          "sample": 0,
+          "passed": false,
+          "detail": "no fizzbuzz",
+          "wall_s": 36.99,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "fizzbuzz",
+          "level": "easy",
+          "sample": 1,
+          "passed": false,
+          "detail": "no fizzbuzz",
+          "wall_s": 36.83,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "count_vowels",
+          "level": "easy",
+          "sample": 0,
+          "passed": true,
+          "detail": "got {'hello': 2, 'AEIOU': 5, 'rhythm': 0, '': 0}",
+          "wall_s": 29.18,
+          "eval_count": 637,
+          "code": "def count_vowels(s):\n    vowels = {'a', 'e', 'i', 'o', 'u'}\n    count = 0\n    for char in s:\n        if char.lower() in vowels:\n            count += 1\n    return count"
+        },
+        {
+          "task": "count_vowels",
+          "level": "easy",
+          "sample": 1,
+          "passed": true,
+          "detail": "got {'hello': 2, 'AEIOU': 5, 'rhythm': 0, '': 0}",
+          "wall_s": 30.02,
+          "eval_count": 652,
+          "code": "def count_vowels(s):\n    vowels = {'a', 'e', 'i', 'o', 'u'}\n    count = 0\n    for char in s:\n        if char.lower() in vowels:\n            count += 1\n    return count"
+        },
+        {
+          "task": "second_largest",
+          "level": "easy",
+          "sample": 0,
+          "passed": false,
+          "detail": "no second_largest",
+          "wall_s": 37.15,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "second_largest",
+          "level": "easy",
+          "sample": 1,
+          "passed": false,
+          "detail": "no second_largest",
+          "wall_s": 37.43,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "two_sum",
+          "level": "medium",
+          "sample": 0,
+          "passed": false,
+          "detail": "no two_sum",
+          "wall_s": 37.86,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "two_sum",
+          "level": "medium",
+          "sample": 1,
+          "passed": true,
+          "detail": "got [[0, 1], [1, 2], [0, 1]]",
+          "wall_s": 37.48,
+          "eval_count": 787,
+          "code": "def two_sum(nums, target):\n    num_dict = {}\n    for idx, num in enumerate(nums):\n        complement = target - num\n        if complement in num_dict:\n            return [num_dict[complement], idx]\n        num_dict[num] = idx"
+        },
+        {
+          "task": "is_palindrome",
+          "level": "medium",
+          "sample": 0,
+          "passed": true,
+          "detail": "got {'A man, a plan, a canal: Panama': True, 'race a car': False, '': True, '.,': True}",
+          "wall_s": 32.65,
+          "eval_count": 663,
+          "code": "def is_palindrome(s):\n    cleaned = ''.join([c.lower() for c in s if c.isalnum()])\n    return cleaned == cleaned[::-1]"
+        },
+        {
+          "task": "is_palindrome",
+          "level": "medium",
+          "sample": 1,
+          "passed": false,
+          "detail": "no is_palindrome",
+          "wall_s": 40.16,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "merge_intervals",
+          "level": "medium",
+          "sample": 0,
+          "passed": false,
+          "detail": "no merge_intervals",
+          "wall_s": 41.61,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "merge_intervals",
+          "level": "medium",
+          "sample": 1,
+          "passed": false,
+          "detail": "no merge_intervals",
+          "wall_s": 42.47,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "group_anagrams",
+          "level": "medium",
+          "sample": 0,
+          "passed": false,
+          "detail": "no group_anagrams",
+          "wall_s": 39.6,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "group_anagrams",
+          "level": "medium",
+          "sample": 1,
+          "passed": false,
+          "detail": "no group_anagrams",
+          "wall_s": 41.93,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "lru_cache",
+          "level": "hard",
+          "sample": 0,
+          "passed": false,
+          "detail": "no LRUCache class",
+          "wall_s": 38.99,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "lru_cache",
+          "level": "hard",
+          "sample": 1,
+          "passed": false,
+          "detail": "no LRUCache class",
+          "wall_s": 41.2,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "top_k_frequent",
+          "level": "hard",
+          "sample": 0,
+          "passed": false,
+          "detail": "no top_k_frequent",
+          "wall_s": 40.72,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "top_k_frequent",
+          "level": "hard",
+          "sample": 1,
+          "passed": false,
+          "detail": "no top_k_frequent",
+          "wall_s": 42.37,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "rle_round_trip",
+          "level": "hard",
+          "sample": 0,
+          "passed": false,
+          "detail": "need both rle_encode and rle_decode",
+          "wall_s": 39.46,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "rle_round_trip",
+          "level": "hard",
+          "sample": 1,
+          "passed": false,
+          "detail": "need both rle_encode and rle_decode",
+          "wall_s": 44.16,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "spiral_order",
+          "level": "hard",
+          "sample": 0,
+          "passed": false,
+          "detail": "no spiral_order",
+          "wall_s": 40.02,
+          "eval_count": 800,
+          "code": ""
+        },
+        {
+          "task": "spiral_order",
+          "level": "hard",
+          "sample": 1,
+          "passed": false,
+          "detail": "no spiral_order",
+          "wall_s": 40.98,
+          "eval_count": 800,
+          "code": ""
+        }
+      ],
+      "summary": {
+        "levels": {
+          "easy": {
+            "greedy_pass": 1,
+            "tasks": 4,
+            "sampled_pass": 1,
+            "sampled_attempts": 4,
+            "any_pass": 1,
+            "pass_at_1": 0.25,
+            "pass_at_k": 0.25,
+            "consistency": 0.25
+          },
+          "medium": {
+            "greedy_pass": 1,
+            "tasks": 4,
+            "sampled_pass": 1,
+            "sampled_attempts": 4,
+            "any_pass": 1,
+            "pass_at_1": 0.25,
+            "pass_at_k": 0.25,
+            "consistency": 0.25
+          },
+          "hard": {
+            "greedy_pass": 0,
+            "tasks": 4,
+            "sampled_pass": 0,
+            "sampled_attempts": 4,
+            "any_pass": 0,
+            "pass_at_1": 0.0,
+            "pass_at_k": 0.0,
+            "consistency": 0.0
+          }
+        },
+        "overall": {
+          "tasks": 12,
+          "pass_at_1": 0.167,
+          "samples_per_task": 1
+        }
+      }
+    }
+  ]
+}
