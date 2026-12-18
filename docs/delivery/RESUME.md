@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.46.0
+version: 1.47.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,26 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 11) — issue #42: speculative speed matrix measured — plain GPU wins on this silicon
+
+With correctness restored, the full speculative matrix was measured on the same 192-token
+generation (chars/s, plain GPU = 105.6 baseline): NPU draft gamma 4 = 17.0, gamma 8 = 18.7;
+GPU-colocated draft gamma 4 = 64.7, gamma 8 = 43.7; CPU draft gamma 4 = 28.7, gamma 8 = 19.1.
+No configuration beats plain. Root cause measured directly: the 0.6B draft runs at 14.0 tok/s on
+the NPU - slower than the 4B target on the GPU (22.95 tok/s) - so every draft step is a net loss;
+on the GPU the draft reaches 46.2 tok/s (only 2x) and a ~40% acceptance rate with sync overhead
+still loses. ContinuousBatching-forced speculative (ATTENTION_BACKEND=PA) measured the same ~5
+tok/s class. A second GenAI property defect was found on the way: scheduler_config reaches the
+device plugin when a draft model is present (crash), so CB+draft stays unreachable on this build.
+
+Verdict for this laptop (Core Ultra 5 125H): plain qwen3-4b on the GPU through the CB adapter is
+the champion and speculative decoding loses in every measured configuration. ARC_DRAFT_MODEL and
+ARC_SPEC_MODE stay opt-in with this measured warning. The EOS-trim source fix stands on its own
+(correctness). A future NPU generation with higher token-generation throughput, or a much smaller
+draft pair, would need to re-run this matrix before enabling speculation by default.
+
+Not done: spec perf-metrics telemetry (negative prefill counter); re-running the matrix on newer
+NPU silicon; gamma/acceptance tuning is pointless at these draft speeds.
 ## Session 2026-12-18 (CLI, part 10) — issue #42: GenAI source bug FIXED — speculative quality restored to 5/5
 
 The real defect was found inside GenAI's Stateful speculative pipeline and fixed in source
@@ -703,3 +723,4 @@ python scripts/validate_bench_json.py
 | 1.44.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 8: speculative corruption root-caused (state leak + factory fall-through), ARC_SPEC_MODE wired | the draft models were never at fault | pending |
 | 1.45.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 9: agentic tool-call harness, first battery 6/6 | tool-call quality had no measurement | pending |
 | 1.46.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 10: GenAI greedy EOS-trim fix, speculative 5/5 restored | the defect was in the GenAI build, not the runner | pending |
+| 1.47.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 11: speculative speed matrix - plain GPU wins, NPU draft slower than target | speed claims needed numbers, not hopes | pending |
