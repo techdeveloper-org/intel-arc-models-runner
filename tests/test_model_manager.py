@@ -234,3 +234,42 @@ def test_speculative_from_env_shouldRejectBadGammaAndDevice():
                 os.environ[k] = v
             else:
                 os.environ.pop(k, None)
+
+
+def test_speculative_from_env_shouldReturnPromptLookup_whenModeSet(monkeypatch=None):
+    """ARC_SPEC_MODE=prompt_lookup selects the measured-clean draft-free speculative mode."""
+    import os
+    from arc_runner.server.model_manager import speculative_from_env
+
+    saved = {k: os.environ.get(k) for k in ("ARC_SPEC_MODE", "ARC_DRAFT_MODEL", "ARC_DRAFT_GAMMA")}
+    try:
+        os.environ["ARC_SPEC_MODE"] = "prompt_lookup"
+        os.environ.pop("ARC_DRAFT_MODEL", None)
+        os.environ["ARC_DRAFT_GAMMA"] = "6"
+        assert speculative_from_env() == {"spec_mode": "prompt_lookup", "gamma": 6}
+    finally:
+        for k, v in saved.items():
+            if v is not None:
+                os.environ[k] = v
+            else:
+                os.environ.pop(k, None)
+
+
+def test_speculative_from_env_shouldRejectUnknownMode(monkeypatch=None):
+    """An unknown ARC_SPEC_MODE must fail loudly instead of silently running a broken mode."""
+    import os
+    import pytest
+    from arc_runner.core.exceptions import ConfigurationError
+    from arc_runner.server.model_manager import speculative_from_env
+
+    monkeypatch_env = os.environ
+    saved = monkeypatch_env.get("ARC_SPEC_MODE")
+    try:
+        monkeypatch_env["ARC_SPEC_MODE"] = "eagle3"
+        with pytest.raises(ConfigurationError):
+            speculative_from_env()
+    finally:
+        if saved is not None:
+            monkeypatch_env["ARC_SPEC_MODE"] = saved
+        else:
+            monkeypatch_env.pop("ARC_SPEC_MODE", None)

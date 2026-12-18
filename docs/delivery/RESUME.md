@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.43.0
+version: 1.44.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,29 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 8) — issue #42: speculative corruption root-caused to state leaks, prompt-lookup mode wired
+
+The speculative corruption was reproduced at the raw openvino_genai level and bisected for hours.
+Measured evidence chain: (1) any draft device (NPU/GPU/CPU) pollutes output identically; (2) the
+target model as its own draft pollutes too, so no draft model is at fault; (3) acceptance metrics
+report 0.0 while draft-style text leaks; (4) K=1/2/4 identical; (5) sequential generate() calls on
+one pipeline leak KV state - the second call continues the first turn's context ("Reply with
+exactly: PONG" produced mid-thought garbage from turn one); (6) the installed build is the user's
+custom GenAI branch (piyushmakhijabranch) and llm/pipeline.cpp carries an upstream FIXME about
+exactly this ("resolving issues with GPU and CPU for StatefulSpeculativeLLMPipeline"): with a
+draft model on GPU the factory can fall through to plain StatefulLLMPipeline with the draft
+property still attached. The plain OpenVINOGenAIEngine path is clean because its GPU scheduler
+config routes it through the ContinuousBatching adapter.
+
+Conclusion: the defect is inside the GenAI Stateful speculative path of this custom build, not in
+arc-runner logic. ARC_DRAFT_MODEL and the new ARC_SPEC_MODE stay opt-in; prompt-lookup is wired as
+the only draft-free speculative mode (speculative_from_env accepts ARC_SPEC_MODE=prompt_lookup,
+get_or_load_engine gained spec_mode; red-first tests, 275 green). The GenAI source fix (D:/openvino.genai,
+build tree D:/openvino_genai_build, ninja incremental) is the next major item: instrument
+fast_draft_strategy token flow, fix the state leak and the factory fall-through, rebuild the wheel.
+
+Not done: the GenAI source fix and wheel rebuild; a measured prompt-lookup speed number on
+repetitive-content workloads.
 ## Session 2026-12-18 (CLI, part 7) — issue #42: ARC_DRAFT_MODEL wired, heterogeneous pair measured broken, champion confirmed
 
 ARC_DRAFT_MODEL/ARC_DRAFT_DEVICE/ARC_DRAFT_GAMMA now reach get_or_load_engine from every route
@@ -640,3 +663,4 @@ python scripts/validate_bench_json.py
 | 1.41.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 5: measured token log on the Anthropic route, multi-turn tools verified | token counts were invisible at the boundary | pending |
 | 1.42.0 | 2026-12-17 | CLI session | Session 2026-12-17 part 6: library-agent bridge, effort matrix, multi-agent quality verdict | global library agents had no local path | pending |
 | 1.43.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 7: ARC_DRAFT_MODEL wired, speculative pair measured 0/5, model matrix completed | heterogeneous speedup was unreachable from any route | pending |
+| 1.44.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 8: speculative corruption root-caused (state leak + factory fall-through), ARC_SPEC_MODE wired | the draft models were never at fault | pending |

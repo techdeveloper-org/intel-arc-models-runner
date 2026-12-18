@@ -39,6 +39,7 @@ MODEL_ALIASES_ENV = "ARC_MODEL_ALIASES"
 DRAFT_MODEL_ENV = "ARC_DRAFT_MODEL"
 DRAFT_DEVICE_ENV = "ARC_DRAFT_DEVICE"
 DRAFT_GAMMA_ENV = "ARC_DRAFT_GAMMA"
+SPEC_MODE_ENV = "ARC_SPEC_MODE"
 _VALID_DRAFT_DEVICES = {"NPU", "GPU", "CPU"}
 
 
@@ -51,14 +52,33 @@ def speculative_from_env() -> Dict[str, Any]:
     (default NPU) and `ARC_DRAFT_GAMMA` (default 4, a positive integer) tune it. Invalid values fail
     loudly like `ARC_CONTEXT_WINDOW` instead of silently degrading quality.
 
+    `ARC_SPEC_MODE=prompt_lookup` selects draft-free prompt-lookup decoding instead. It measured
+    clean output on this build while every draft-model combination corrupted text after the first
+    rejected candidate (GenAI Stateful + GPU KV state defect, see docs/delivery/RESUME.md part 7),
+    so prompt-lookup is the only speculative mode this runner offers by default.
+
     Returns:
-        Dict[str, Any]: Empty when `ARC_DRAFT_MODEL` is unset or blank; otherwise the draft_model_id,
-            draft_device and gamma keyword arguments for `get_or_load_engine`.
+        Dict[str, Any]: Empty when neither `ARC_DRAFT_MODEL` nor `ARC_SPEC_MODE` is set; otherwise
+            the keyword arguments for `get_or_load_engine`.
 
     Raises:
-        ConfigurationError: When `ARC_DRAFT_GAMMA` is not a positive ASCII integer or
-            `ARC_DRAFT_DEVICE` is not one of NPU, GPU, CPU.
+        ConfigurationError: When `ARC_DRAFT_GAMMA` is not a positive ASCII integer,
+            `ARC_DRAFT_DEVICE` is not one of NPU, GPU, CPU, or `ARC_SPEC_MODE` is not prompt_lookup.
     """
+    spec_mode = os.environ.get(SPEC_MODE_ENV, "").strip().lower()
+    if spec_mode:
+        if spec_mode != "prompt_lookup":
+            raise ConfigurationError(
+                f"{SPEC_MODE_ENV} must be prompt_lookup (draft-model modes are disabled on this "
+                "build; measured GenAI state defect)"
+            )
+        gamma_raw = os.environ.get(DRAFT_GAMMA_ENV, "4").strip()
+        if not gamma_raw or not gamma_raw.isascii() or not gamma_raw.isdigit() or int(gamma_raw) < 1:
+            raise ConfigurationError(
+                f"{DRAFT_GAMMA_ENV} must be a positive integer written with ASCII digits when "
+                f"{SPEC_MODE_ENV} is set"
+            )
+        return {"spec_mode": "prompt_lookup", "gamma": int(gamma_raw)}
     draft_model = os.environ.get(DRAFT_MODEL_ENV, "").strip()
     if not draft_model:
         return {}
@@ -283,6 +303,7 @@ class ModelManager:
         draft_model_id: Optional[str] = None,
         draft_device: str = "NPU",
         gamma: int = 4,
+        spec_mode: Optional[str] = None,
     ) -> BaseEngine:
         """Retrieve a cached engine or compile and load an engine instance.
 
@@ -292,6 +313,7 @@ class ModelManager:
             draft_model_id: Optional draft model identifier for hybrid speculative decoding.
             draft_device: Accelerator silicon identifier for speculative draft model.
             gamma: Lookahead draft verification tokens count.
+            spec_mode: 'prompt_lookup' selects draft-free prompt-lookup decoding.
 
         Returns:
             Ready-to-execute BaseEngine instance.
@@ -301,7 +323,7 @@ class ModelManager:
             ModelLoadError: When compilation on target hardware fails.
         """
         device = self._apply_default_device(device)
-        cache_key = f"{model_id}:{device}:{draft_model_id or 'none'}:{draft_device}:{gamma}"
+        cache_key = f"{model_id}:{device}:{draft_model_id or spec_mode or 'none'}:{draft_device}:{gamma}"
 
         with self._lock:
             if cache_key in self._cache:
@@ -329,6 +351,15 @@ class ModelManager:
                     num_assistant_tokens=gamma,
                 )
                 spec_engine.load_model(target_path, spec_config)
+                self._cache[cache_key] = spec_engine
+                return spec_engine
+            elif spec_mode == "prompt_lookup":
+                logger.info(f"Compiling HybridSpeculativeEngine prompt-lookup (Target: {target_path} on {device}, gamma {gamma})")
+                spec_engine = HybridSpeculativeEngine(kv_cache_manager=self._build_kv_manager(target_path))
+                spec_engine.load_model(
+                    target_path,
+                    SpeculativeConfig(prompt_lookup=True, num_assistant_tokens=gamma),
+                )
                 self._cache[cache_key] = spec_engine
                 return spec_engine
             else:
