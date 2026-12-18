@@ -1,0 +1,102 @@
+{
+  "schema": "local_eval.v1",
+  "generated_at": "2026-12-18T11:26:07.625917+00:00",
+  "method": "measured through the running server; speed from the server's own eval counters; quality auto-graded",
+  "cases": [
+    "arithmetic",
+    "json_exact",
+    "instruction_following",
+    "grounded_extraction",
+    "coding_fib"
+  ],
+  "records": [
+    {
+      "model": "qwen3-4b",
+      "device": "GPU",
+      "route": "/api/chat",
+      "load_s_wall": 18.16,
+      "load_duration_ns_reported": 0,
+      "decode": [
+        {
+          "eval_count": 24,
+          "decode_tok_s": 4.78,
+          "prefill_tok_s": -15.31
+        }
+      ],
+      "quality": [
+        {
+          "passed": true,
+          "observed": "391",
+          "detail": "expected 391",
+          "truncated": false,
+          "id": "arithmetic",
+          "wall_s": 1.648,
+          "eval_count": 27,
+          "eval_duration_ns": 6671294400,
+          "prompt_eval_count": 31,
+          "prompt_eval_duration_ns": -5029230000,
+          "answer": "391",
+          "thinking_stripped": false
+        },
+        {
+          "passed": true,
+          "observed": "{\"city\": \"Paris\", \"country\": \"France\"}",
+          "detail": "expected {\"city\": \"Paris\", \"country\": \"France\"}",
+          "truncated": false,
+          "id": "json_exact",
+          "wall_s": 1.876,
+          "eval_count": 39,
+          "eval_duration_ns": 8547578900,
+          "prompt_eval_count": 33,
+          "prompt_eval_duration_ns": -6676210000,
+          "answer": "{\"city\": \"Paris\", \"country\": \"France\"}",
+          "thinking_stripped": false
+        },
+        {
+          "passed": true,
+          "observed": "banana",
+          "detail": "expected 'banana'",
+          "truncated": false,
+          "id": "instruction_following",
+          "wall_s": 1.422,
+          "eval_count": 42,
+          "eval_duration_ns": 9970229300,
+          "prompt_eval_count": 30,
+          "prompt_eval_duration_ns": -8555530000,
+          "answer": "BANANA",
+          "thinking_stripped": false
+        },
+        {
+          "passed": true,
+          "observed": "42",
+          "detail": "expected 42",
+          "truncated": false,
+          "id": "grounded_extraction",
+          "wall_s": 1.497,
+          "eval_count": 44,
+          "eval_duration_ns": 11467188800,
+          "prompt_eval_count": 53,
+          "prompt_eval_duration_ns": -9976980000,
+          "answer": "42",
+          "thinking_stripped": false
+        },
+        {
+          "passed": true,
+          "observed": "[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]",
+          "detail": "expected [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55]",
+          "truncated": false,
+          "id": "coding_fib",
+          "wall_s": 5.072,
+          "eval_count": 92,
+          "eval_duration_ns": 16539867600,
+          "prompt_eval_count": 66,
+          "prompt_eval_duration_ns": -11473160000,
+          "answer": "```python\ndef fib(n):\n    if n <= 0:\n        return 0\n    elif n == 1:\n        return 1\n    else:\n        return fib(n-1) + fib(n-2)\n```",
+          "thinking_stripped": false
+        }
+      ],
+      "quality_passed": 5,
+      "quality_total": 5
+    }
+  ]
+}

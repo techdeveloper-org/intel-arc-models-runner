@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.45.0
+version: 1.46.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,32 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 10) — issue #42: GenAI source bug FIXED — speculative quality restored to 5/5
+
+The real defect was found inside GenAI's Stateful speculative pipeline and fixed in source
+(D:/openvino.genai commit c7ddf0e): a greedy validated block can contain an EOS/stop token with
+more accepted tokens after it; the stochastic branch trims such tails via plan_commit but the
+greedy branch did not, so the post-EOS tail reached the output and the loop kept generating past
+the end of the turn ('391' followed by <|im_end|> then a 'Human: ...' prompt echo).
+
+How it was found: ARC_SPEC_DEBUG instrumentation added to fast_draft_strategy.cpp printed the
+per-iteration candidates/reference/accepted token flow; the reference (main model) tokens were
+correct throughout and agreed with the draft - the model itself was emitting im_end and the block
+machinery was carrying the tail. Every earlier suspect (draft models, devices, tokenizers,
+sampling, K, state leaks) was eliminated by controlled experiments.
+
+Build path established: the incremental GenAI tree (D:/openvino_genai_build) is alive again via a
+C-junction for the moved source; MSVC toolchain (vcvars + ninja) reproduces the original build;
+TBB_DIR patched to the wheel-shipped TBB; the fixed openvino_genai.dll is deployed into
+site-packages (old dll backed up as openvino_genai.dll.piyushbackup).
+
+Measured after the fix: qwen3-4b + qwen3-0.6b NPU draft scores 5/5
+(docs/benchmarks/quality/local_eval_20261218T112607Z.json). Decode throughput read 4.78 tok/s -
+slower than plain GPU (22.95) - so the speed question (acceptance rate, gamma, spec telemetry
+which also reported a negative prefill counter) is the next iteration, not correctness.
+
+Not done: spec-mode speed tuning; the spec perf-metrics telemetry fix; wheel packaging flow for
+the fixed dll (current deployment is a dll swap); NPU-draft latency on long generations.
 ## Session 2026-12-18 (CLI, part 9) — issue #42: agentic tool-call harness, first battery green
 
 New scripts/agent_eval_harness.py measures the dimension arc_local_eval does not: tool-call
@@ -676,3 +702,4 @@ python scripts/validate_bench_json.py
 | 1.43.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 7: ARC_DRAFT_MODEL wired, speculative pair measured 0/5, model matrix completed | heterogeneous speedup was unreachable from any route | pending |
 | 1.44.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 8: speculative corruption root-caused (state leak + factory fall-through), ARC_SPEC_MODE wired | the draft models were never at fault | pending |
 | 1.45.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 9: agentic tool-call harness, first battery 6/6 | tool-call quality had no measurement | pending |
+| 1.46.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 10: GenAI greedy EOS-trim fix, speculative 5/5 restored | the defect was in the GenAI build, not the runner | pending |
