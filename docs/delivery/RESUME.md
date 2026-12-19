@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.48.0
+version: 1.49.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,29 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 13) — issue #42: NPU audit closed; CB spec metrics defect fixed upstream
+
+NPU readiness audit: 0.6B on the NPU measures 16.0 tok/s with dynamic shapes and 16.1 tok/s with
+static shapes - the wall is the NPU37XX silicon, not our configuration. On this Core Ultra 5 125H
+the NPU cannot outrun the GPU draft (46.2 tok/s) or the 4B main on the GPU, so speculative drafting
+off the NPU stays rejected on measured grounds.
+
+CB speculative EOS audit: no stateful-style trim bug - EOS and stop handling live in the CB core
+sampler/scheduler, which finishes sequences on EOS by design.
+
+Two GenAI metrics defects fixed and pushed (openvino.genai bb2b572): the ContinuousBatching
+speculative strategies (fast_draft, dflash) filled only m_token_infer_durations, so
+SDPerfMetrics::evaluate_statistics collapsed TTFT/TPOT/latency to the empty-vector sentinel of -1,
+which leaked downstream as a fake negative measurement; they now record per-step durations in
+m_durations and the CB path reports real TTFT (6435.8 ms) and TPOT (214.2 ms). Also repaired the
+non-compiling OVDBG scaffold that shipped in 29b2eb9.
+
+arc-runner side (7fa70c8): telemetry_from_perf_metrics flags a negative TTFT mean as not measured
+so the prompt/decode wall split can no longer produce a negative prompt_eval_duration. Red-first
+test added; full suite 2922 passed.
+
+Not done: eagle3 and mtp strategies fill no top-level per-step counters (same audit needed);
+NPU offload value is power efficiency, not throughput, on this silicon generation.
 ## Session 2026-12-18 (CLI, part 12) — issue #42: two more GenAI property defects fixed; CB speculative reached; NPU draft wall measured
 
 Multi-turn Claude Code marathon on qwen3-4b: 5 assistant turns, 4 tool uses, files created, but
@@ -747,3 +770,4 @@ python scripts/validate_bench_json.py
 | 1.46.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 10: GenAI greedy EOS-trim fix, speculative 5/5 restored | the defect was in the GenAI build, not the runner | pending |
 | 1.47.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 11: speculative speed matrix - plain GPU wins, NPU draft slower than target | speed claims needed numbers, not hopes | pending |
 | 1.48.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 12: two GenAI property fixes, CB speculative reached, NPU draft wall measured | crash repro narrowed to the NPU draft compile | pending |
+| 1.49.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 13: NPU audit closed, CB spec metrics sentinel fixed upstream, telemetry TTFT guard | calc_mean_and_std returns -1 for empty vectors | pending |
