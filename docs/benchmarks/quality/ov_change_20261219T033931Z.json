@@ -1,0 +1,108 @@
+{
+  "schema": "ov_change.v1",
+  "generated_at": "2026-12-19T03:39:31.854754+00:00",
+  "label": "selfcheck2",
+  "method": "measured through the running server; speed from server counters, quality from both graders",
+  "batteries": {
+    "qwen3-4b": {
+      "model": "qwen3-4b",
+      "device": "GPU",
+      "speed": {
+        "decode": [
+          {
+            "eval_count": 22,
+            "decode_tok_s": 13.44,
+            "prefill_tok_s": 85.45
+          },
+          {
+            "eval_count": 22,
+            "decode_tok_s": 13.69,
+            "prefill_tok_s": 111.94
+          }
+        ],
+        "quality_passed": 5,
+        "quality_total": 5
+      },
+      "agent": {
+        "runs": [
+          {
+            "id": "tool_single_call",
+            "passed": true,
+            "wall_s": 2.946,
+            "observed": "calculator"
+          },
+          {
+            "id": "tool_correct_choice",
+            "passed": true,
+            "wall_s": 3.563,
+            "observed": "web_search"
+          },
+          {
+            "id": "tool_no_call_needed",
+            "passed": true,
+            "wall_s": 0.919,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_typed_args",
+            "passed": true,
+            "wall_s": 3.183,
+            "observed": "write_file"
+          },
+          {
+            "id": "tool_use_result_turn",
+            "passed": true,
+            "wall_s": 4.422,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_parallel_calls",
+            "passed": true,
+            "wall_s": 4.327,
+            "observed": "calculator"
+          }
+        ],
+        "passed": 6,
+        "total": 6
+      },
+      "agent_wall_mean_s": 3.227
+    }
+  },
+  "document_kind": "comparison",
+  "baseline_label": "pre_eagle_audit",
+  "baseline_generated_at": "2026-12-19T03:36:54.113898+00:00",
+  "comparison": {
+    "models": {
+      "qwen3-4b": {
+        "speed": {
+          "decode_tok_s": {
+            "baseline": 13.68,
+            "current": 13.56,
+            "delta_pct": -0.9,
+            "verdict": "within noise"
+          },
+          "prefill_tok_s": {
+            "baseline": 99.44,
+            "current": 98.69,
+            "delta_pct": -0.8,
+            "verdict": "within noise"
+          }
+        },
+        "quality": {
+          "local_quality": {
+            "baseline": 5,
+            "current": 5,
+            "total": 5
+          },
+          "agent_quality": {
+            "baseline": 6,
+            "current": 6,
+            "total": 6
+          },
+          "quality_regressed": false
+        }
+      }
+    }
+  },
+  "quality_regressed": false
+}

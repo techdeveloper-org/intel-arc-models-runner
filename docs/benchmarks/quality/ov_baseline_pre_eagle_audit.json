@@ -1,0 +1,72 @@
+{
+  "schema": "ov_change.v1",
+  "generated_at": "2026-12-19T03:36:54.113898+00:00",
+  "label": "pre_eagle_audit",
+  "method": "measured through the running server; speed from server counters, quality from both graders",
+  "batteries": {
+    "qwen3-4b": {
+      "model": "qwen3-4b",
+      "device": "GPU",
+      "speed": {
+        "decode": [
+          {
+            "eval_count": 22,
+            "decode_tok_s": 13.61,
+            "prefill_tok_s": 78.61
+          },
+          {
+            "eval_count": 22,
+            "decode_tok_s": 13.76,
+            "prefill_tok_s": 120.26
+          }
+        ],
+        "quality_passed": 5,
+        "quality_total": 5
+      },
+      "agent": {
+        "runs": [
+          {
+            "id": "tool_single_call",
+            "passed": true,
+            "wall_s": 3.527,
+            "observed": "calculator"
+          },
+          {
+            "id": "tool_correct_choice",
+            "passed": true,
+            "wall_s": 4.481,
+            "observed": "web_search"
+          },
+          {
+            "id": "tool_no_call_needed",
+            "passed": true,
+            "wall_s": 1.051,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_typed_args",
+            "passed": true,
+            "wall_s": 3.387,
+            "observed": "write_file"
+          },
+          {
+            "id": "tool_use_result_turn",
+            "passed": true,
+            "wall_s": 3.846,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_parallel_calls",
+            "passed": true,
+            "wall_s": 3.558,
+            "observed": "calculator"
+          }
+        ],
+        "passed": 6,
+        "total": 6
+      },
+      "agent_wall_mean_s": 3.308
+    }
+  },
+  "document_kind": "baseline"
+}

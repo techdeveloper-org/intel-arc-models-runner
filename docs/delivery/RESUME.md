@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.49.0
+version: 1.50.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,24 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 14) — issue #42: optimization-loop harness shipped and self-validated
+
+scripts/ov_change_harness.py: one command records a before battery (server-counter speed, local
+quality cases, agentic tool-call scenarios) and one command re-runs it after a GenAI rebuild and
+prints the measured delta with a verdict; thresholds sit above the measured self-vs-self noise
+floor (~1% observed, 10% gate). Two defects found and fixed while validating: run_config needs the
+full route path (/api/chat, not "chat"), and the first record exposed a 0/5 local quality reading
+that was the harness bug, not the server.
+
+EAGLE3 and MTP CB strategies: audited as untestable here - their step and metric wiring differs
+structurally and no EAGLE3 or MTP-capable checkpoint exists on this machine, so they stay
+untouched rather than patched blind (honesty rule).
+
+Baseline ov_baseline_pre_eagle_audit.json: qwen3-4b GPU decode 13.61 tok/s in-process, local
+5/5, agent 6/6. Next GenAI change can now be judged with: record, rebuild, compare.
+
+Not done: NPU offload power-efficiency measurement (needs a power counter); wheel packaging for
+the deployed openvino_genai.dll remains manual copy to two paths.
 ## Session 2026-12-18 (CLI, part 13) — issue #42: NPU audit closed; CB spec metrics defect fixed upstream
 
 NPU readiness audit: 0.6B on the NPU measures 16.0 tok/s with dynamic shapes and 16.1 tok/s with
@@ -771,3 +789,4 @@ python scripts/validate_bench_json.py
 | 1.47.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 11: speculative speed matrix - plain GPU wins, NPU draft slower than target | speed claims needed numbers, not hopes | pending |
 | 1.48.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 12: two GenAI property fixes, CB speculative reached, NPU draft wall measured | crash repro narrowed to the NPU draft compile | pending |
 | 1.49.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 13: NPU audit closed, CB spec metrics sentinel fixed upstream, telemetry TTFT guard | calc_mean_and_std returns -1 for empty vectors | pending |
+| 1.50.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 14: ov_change_harness shipped, baseline recorded, self-check within noise | route path bug and noise threshold tuned from measurements | pending |
