@@ -2,7 +2,7 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.50.0
+version: 1.51.0
 status: draft
 created: 2026-10-29
 updated: 2026-12-17
@@ -14,6 +14,25 @@ reviewers: [user]
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
 
+## Session 2026-12-18 (CLI, part 15) — issue #42: NPU power telemetry ruled unavailable; gamma sweep inconclusive under thermal drift
+
+NPU power-efficiency probe: Level Zero enumerates the NPU (device type 5, "Intel AI Boost") when
+zeInit runs without the GPU-only flag, and ZES_ENABLE_SYSMAN_NPU=1 is required on this loader.
+Even with both env vars set and while the NPU is actively generating, zesDeviceEnumPowerDomains
+on the NPU handle returns NOT_READY. NPU power telemetry is therefore not implemented by this
+driver generation (Meteor Lake NPU37XX); power-efficiency claims for NPU offload stay absent
+(None plus reason), which the runner already reports honestly. GPU package power via Sysman
+continues to work through the project's existing wrapper.
+
+Gamma sweep on the CB speculative path (draft-GPU, scheduler_config): gamma 2/3/4/6/8 measured
+34.0/38.0/36.2/19.3/21.5 chars/s - all far below both the plain 105.6 baseline and the 83.6
+recorded earlier for the same configuration. The interleaved A/B control run to separate thermal
+drift from a real regression was interrupted before producing rounds, so the sweep is recorded as
+inconclusive: either the iGPU throttles under sustained sweep load or the list-input generate path
+differs from the string-input path measured earlier. No verdict is claimed.
+
+Not done: the controlled A/B (plain vs CB-gamma4, interleaved, machine cold) is the required next
+measurement; NPU power needs a driver with NPU Sysman support to ever measure.
 ## Session 2026-12-18 (CLI, part 14) — issue #42: optimization-loop harness shipped and self-validated
 
 scripts/ov_change_harness.py: one command records a before battery (server-counter speed, local
@@ -790,3 +809,4 @@ python scripts/validate_bench_json.py
 | 1.48.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 12: two GenAI property fixes, CB speculative reached, NPU draft wall measured | crash repro narrowed to the NPU draft compile | pending |
 | 1.49.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 13: NPU audit closed, CB spec metrics sentinel fixed upstream, telemetry TTFT guard | calc_mean_and_std returns -1 for empty vectors | pending |
 | 1.50.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 14: ov_change_harness shipped, baseline recorded, self-check within noise | route path bug and noise threshold tuned from measurements | pending |
+| 1.51.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 15: NPU power telemetry ruled unavailable on this driver; gamma sweep inconclusive | NOT_READY persists during active inference | pending |
