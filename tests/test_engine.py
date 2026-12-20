@@ -6,6 +6,7 @@ Rule 41 and Rule 19 standards.
 """
 
 import math
+import json
 import os
 import time
 import unittest.mock as mock
@@ -184,6 +185,34 @@ def test_base_engine_context_manager_lifecycle() -> None:
         engine.load_model("fake_path")
         assert engine.is_loaded is True
     assert engine.is_loaded is False
+
+
+@pytest.mark.parametrize("streaming", [False, True])
+def test_gemma_multimodal_export_uses_vlm_for_text(tmp_path: Path, streaming: bool) -> None:
+    """Gemma's inputs_embeds export must not be loaded as a plain LLM."""
+    (tmp_path / "config.json").write_text(json.dumps({
+        "model_type": "gemma3", "text_config": {"max_position_embeddings": 131072},
+    }))
+    (tmp_path / "openvino_text_embeddings_model.xml").write_text("<test/>")
+    pipeline = mock.MagicMock()
+    def generate(prompt, *, images, generation_config, streamer=None):
+        assert prompt == "Hello"
+        assert images == []
+        if streamer:
+            streamer("Hi")
+        return "Hi"
+    pipeline.generate.side_effect = generate
+    engine = OpenVINOGenAIEngine()
+    with mock.patch("openvino_genai.VLMPipeline", return_value=pipeline) as vlm, mock.patch("openvino_genai.LLMPipeline") as llm:
+        engine.load_model(str(tmp_path), device="GPU")
+        llm.assert_not_called()
+        assert "scheduler_config" not in vlm.call_args.kwargs
+        if streaming:
+            assert "Hi" in "".join(chunk.text for chunk in engine.generate_stream("Hello"))
+        else:
+            assert engine.generate("Hello") == "Hi"
+        engine.unload()
+        assert not engine.is_loaded
 
 
 def test_openvino_engine_mock_synchronous_generation(tmp_path: Path) -> None:

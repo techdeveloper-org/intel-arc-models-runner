@@ -48,6 +48,10 @@ class GenerationConfig(BaseModel):
         default=False,
         description="Whether the pipeline applies the model chat template; False for prompts the caller already rendered",
     )
+    structured_json_schema: Optional[str] = Field(
+        default=None,
+        description="JSON schema that constrains the generated output to one valid JSON document; None leaves decoding free",
+    )
 
     @field_validator("stop_strings")
     @classmethod

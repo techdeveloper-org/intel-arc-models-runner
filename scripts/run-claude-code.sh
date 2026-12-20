@@ -4,12 +4,17 @@
 
 set -euo pipefail
 
-MODEL="qwen-2.5-3b"
+MODEL="qwen-2.5-coder-3b"
 HAIKU_MODEL=""
 HOST_ADDR="127.0.0.1"
 PORT="11434"
 BASE_URL=""
 MAX_TOKENS="2048"
+# Claude Code 2.1.353 sends a 12,166-12,374-token trimmed request in a clean project directory (measured
+# 2026-12-20); 12,288 tokens of the window are reserved before choosing max_tokens. A directory with a
+# large CLAUDE.md can reach ~31.5k tokens: lower --max-tokens by hand there.
+RESERVED_PROMPT_TOKENS=12288
+MIN_MAX_TOKENS=256
 PROJECT_DIR=""
 TOOLS="Read,Edit,Write,Bash,Glob,Grep"
 EFFORT="low"
@@ -28,12 +33,12 @@ print_usage() {
 Usage: ./scripts/run-claude-code.sh [options] [-- <extra claude args>]
 
 Options:
-  --model <name>            Model name or alias (default: qwen-2.5-3b)
+  --model <name>            Model name or alias (default: qwen-2.5-coder-3b)
   --haiku-model <name>      Background Haiku model override (default: same as --model)
   --host <addr>             Runner host (default: 127.0.0.1)
   --port <port>             Runner port (default: 11434)
   --base-url <url>          Full runner URL override (default: http://127.0.0.1:11434)
-  --max-tokens <n>          CLAUDE_CODE_MAX_OUTPUT_TOKENS value (default: 2048)
+  --max-tokens <n>          CLAUDE_CODE_MAX_OUTPUT_TOKENS value (default: 2048, capped to window minus 12288 reserved prompt tokens)
   --project <path>          Directory in which to launch Claude Code
   --tools <list>            Built-in tools exposed to the model (default: Read,Edit,Write,Bash,Glob,Grep)
   --effort <level>          Session effort: low, medium, high, xhigh, max (default: low)
@@ -183,6 +188,20 @@ resolve_context_window() {
 }
 
 RESOLVED_CONTEXT_WINDOW="$(resolve_context_window)"
+
+cap_max_tokens_for_window() {
+  if [[ ! "$RESOLVED_CONTEXT_WINDOW" =~ ^[0-9]+$ ]] || (( RESOLVED_CONTEXT_WINDOW <= 0 )); then
+    return 0
+  fi
+  local cap=$(( RESOLVED_CONTEXT_WINDOW - RESERVED_PROMPT_TOKENS ))
+  (( cap < MIN_MAX_TOKENS )) && cap=$MIN_MAX_TOKENS
+  if (( MAX_TOKENS > cap )); then
+    echo "MAX_TOKENS capped from ${MAX_TOKENS} to ${cap}: ${RESOLVED_CONTEXT_WINDOW}-token window minus ${RESERVED_PROMPT_TOKENS} reserved prompt tokens" >&2
+    MAX_TOKENS="$cap"
+  fi
+}
+cap_max_tokens_for_window
+
 RESOLVED_MODEL_ALIASES="claude-sonnet-4-5=${MODEL},claude-3-5-haiku-20241022=${MODEL},claude-sonnet-4-5-20250929=${MODEL}"
 RESOLVED_DEVICE="${DEVICE}"
 RESOLVED_CLAUDE_MODEL="claude-sonnet-4-5"
@@ -266,6 +285,7 @@ if [[ "$DRY_RUN" == "true" ]]; then
   echo "MCP_CONFIG=${MCP_CONFIG}"
   echo "TEMP_SETTINGS=${TEMP_SETTINGS}"
   echo "CONTEXT_WINDOW=${RESOLVED_CONTEXT_WINDOW}"
+  echo "MAX_TOKENS=${MAX_TOKENS}"
   echo "MODEL_ALIASES=${RESOLVED_MODEL_ALIASES}"
   echo "DEVICE=${RESOLVED_DEVICE}"
   echo "CLAUDE_MODEL=${RESOLVED_CLAUDE_MODEL}"

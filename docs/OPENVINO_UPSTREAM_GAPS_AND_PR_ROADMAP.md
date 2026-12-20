@@ -25,7 +25,7 @@ This roadmap consolidates all 14 gaps into a single engineering authority docume
 
 | ID | Subsystem / Repo | Severity | Exact Issue / Symptom | Upstream Source Location | Proposed PR Scope |
 |:---|:---|:---:|:---|:---|:---|
-| **GAP-01** | `openvino::op` | **Critical** | Missing native `RMSNorm` in standard opsets | `src/core/include/openvino/op/` | PR-01: Native `RMSNorm` op with fused GPU/NPU kernels |
+| **GAP-01** | `openvino::op` | **Critical** | Missing native `RMSNorm` in standard opsets | `src/core/include/openvino/op/` | **[FIXED UPSTREAM AND VERIFIED IN 2026.5]** `ov::op::internal::RMS` plus `ov::pass::RMSFusion` exist and are registered in the GPU plugin (`modules/gpu/src/plugin/transformations_pipeline.cpp`); the compiled GPU runtime graph of qwen-2.5-1.5b carries 57 fused `rms` primitives (measured 2026-12-20, RESUME v1.52.0). Remaining scope: expose a public op in a standard opset for frontends |
 | **GAP-02** | `xml_util` | **High** | Raw `i < m_inputs.size()` index out-of-range crash | `src/core/xml_util/src/xml_deserialize_util.cpp` | **[RESOLVED & PR SUBMITTED]** [PR #39429](https://github.com/openvinotoolkit/openvino/pull/39429): Actionable disconnected port diagnostics |
 | **GAP-03** | `openvino::op::Const` | **Medium** | Cryptic shape/size mismatch without layer context | `src/core/src/op/constant.cpp`, `src/core/xml_util/` | **[RESOLVED & PR SUBMITTED]** [PR #39448](https://github.com/openvinotoolkit/openvino/pull/39448): Actionable Constant shape & size diagnostics |
 | **GAP-04** | `openvino.genai` | **High** | Aborts with `invalid vector subscript` on invalid IR | `openvino_genai/src/llm_pipeline.cpp` | **[OFFICIAL RFC SUBMITTED]** [Issue #4809](https://github.com/openvinotoolkit/openvino.genai/issues/4809) (Upstream proposal live; scrubbed patch ready on fork) |
@@ -49,6 +49,7 @@ This roadmap consolidates all 14 gaps into a single engineering authority docume
   $$y = \frac{x}{\sqrt{\frac{1}{d} \sum_{i=1}^d x_i^2 + \epsilon}} \odot \gamma$$
   Without a native op, converters emit a 6-layer decomposed subgraph: `Power` $\to$ `ReduceMean` $\to$ `Add` $\to$ `Sqrt` $\to$ `Divide` $\to$ `Multiply`.
 - **Silicon Impact**: In a 32-layer model, this adds $32 \times 2 \times 5 = 320$ redundant kernel dispatches per token! GPU VRAM bandwidth is wasted repeatedly spilling intermediate tensors to L3/SLM cache.
+- **Status 2026-12-20 (measured, RESUME v1.52.0)**: the 2026.5 fork no longer shows this on GPU. The qwen-2.5-1.5b IR still holds the 57 decomposed sites (`Power`/`ReduceMean`/`Sqrt`/`Divide`), but at plugin compile `ov::pass::RMSFusion` rewrites them and the runtime graph carries 57 fused `rms` primitives (with 56 `RoPE`, 56 `DynamicQuantize`, 56 `kv_cache`, 28 `scaled_dot_product_attention`, 141 `FullyConnected`). No fix was needed here; the decomposition only matters for a frontend that never runs the plugin pipeline.
 
 ### GAP-02 & GAP-03: Cryptic Deserializer Crashes on IR Defects
 - **Problem**: When an OpenVINO IR XML layer has a missing edge or disconnected input port, OpenVINO crashes with:

@@ -2,10 +2,10 @@
 doc_id: DOC-RESUME
 title: Resume checkpoint
 stage: all
-version: 1.51.0
+version: 1.52.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-17
+updated: 2026-12-20
 authors: [main session]
 reviewers: [user]
 ---
@@ -13,6 +13,126 @@ reviewers: [user]
 # Resume checkpoint
 
 Read this first in a new session. Tracking issue: [#42](https://github.com/techdeveloper-org/intel-arc-models-runner/issues/42). Branch: `main`. Delivery programme: Fully implemented, verified on Intel silicon, and shipped.
+
+## Session 2026-12-20 (CLI, part 16) — issue #42: speed audit; the disk bottleneck was the D: USB HDD, not OpenVINO
+
+Speed audit of the serve path on the maintainer's Windows 11 laptop (Core Ultra 5 125H, AC power
+unless stated). The API layer costs 1-2% of a request: server counters (eval_duration and
+prompt_eval_duration) against wall clock measured 0.02-0.09 s of 1.15-1.57 s on qwen3-4b and
+qwen-2.5-coder-3b, so a C++/Rust API rewrite cannot move throughput.
+
+Measured and rejected. ARC_KV_CACHE_PRECISION=u8 gave no gain (qwen-2.5-1.5b 31.0-32.5 vs 31.2-32.2
+tok/s; qwen3-4b 15.9-16.1 vs 15.6-16.1). openvino-genai 2026.5.0.0-23 (the installed patched wheel)
+against stock 2026.4.1.0 and 2026.5.1.0 in a separate venv: equal decode (35.3-36.0, 35.8-36.1,
+33.0-33.2 wall tok/s). Continuous batching prototype through ov_genai.ContinuousBatchingPipeline:
+two identical requests took 4.00 s batched against 4.27 s serial (single 2.13 s), ~6% aggregate gain
+with worse per-request latency; the routes were left on the serial worker.
+
+Measured and kept. Model choice: qwen-2.5-1.5b 43.40 tok/s against qwen3-4b 23.18 in the battery.
+AC power: on battery prefill fell from 601-665 to 400-434 tok/s and decode by ~10%. HETERO:GPU,CPU
+prefill on a 12,040-token prompt: 23.7-25.4 s against GPU 49.0-71.1 s (2-2.7x); decode at 12k
+context 29.5 vs 41.0 tok/s; one-time engine load/compile 75-125 s. Prefix caching is not attached to
+composed devices: with SchedulerConfig on HETERO a repeated prefix hit 0.2 s but unique-prompt
+prefill slowed to 49.7-61.3 s, and an old compile cache directory threw "Not Implemented" from the
+hetero plugin.
+
+Disk root cause. Models and the 67 GB compile cache lived on D:, a WD My Passport 25E2 USB HDD on
+exFAT; sequential read measured 31.0 MB/s (400 MB in 12.9 s, USB 2.0-class). A qwen3-4b warm load
+read ~30-35 MB/s for 87.6 s while the GPU was idle; during decode the disk is not touched
+(0-11 MB/s). Fix applied outside the repo: the four hot models (qwen-2.5-1.5b, qwen-2.5-coder-3b,
+qwen3-1.7b-int4-ov, qwen3-0.6b-int4-ov) moved to C: NVMe under C:\ai-models\arc-runner, the other
+21 models junctioned there from D:, and ARC_RUNNER_MODELS_DIR set to C:\ai-models\arc-runner.
+
+Baseline recorded for future engine A/B: docs/benchmarks/quality/ov_baseline_pre_diskfix.json
+(qwen3-4b decode 23.18/23.46 tok/s, prefill 194/263, local 5/5, agent 6/6, agent wall mean 1.619 s;
+qwen-2.5-1.5b decode 43.40/43.32, prefill 671/771, local 5/5, agent 6/6, 0.773 s).
+
+GAP-01 is already fixed in this 2026.5 build. The qwen-2.5-1.5b IR holds 57 decomposed RMSNorm
+sites (Power/ReduceMean/Sqrt/Divide), yet the compiled GPU runtime graph (scratch/runtime_gpu.xml)
+carries 57 fused rms primitives, 56 RoPE, 56 DynamicQuantize, 56 kv_cache, 28 SDPA and 141
+FullyConnected: RMSFusion fires at plugin compile, so the roadmap row describes the 2026.4 state.
+Decode is memory-bandwidth bound: every model measured lands at 35-41 GB/s effective weight
+bandwidth (0.91 GB x 42 tok/s, 2.2 GB x 16, 1.77 GB x 23, 1.17 GB x 33) against 112 GB/s peak.
+
+Not done: no src/ or C++ change; kernel-level work above the 35-41 GB/s ceiling, the NPU draft
+pipeline, and a prefix-caching path for composed devices remain open.
+
+Follow-up in the same session: both launchers cap max_tokens to (context window - 12288 reserved
+prompt tokens), minimum 256 (32768 keeps 2048, 13312 -> 1024) because Claude Code 2.1.353 sends a
+12,166-12,374-token trimmed prompt in a clean project directory and a directory with a large
+CLAUDE.md sent 31,543; the dry run prints the effective MAX_TOKENS.
+
+Follow-up 3 (same session): the Anthropic route now sends template-native tool messages to the model
+chat template (template_messages: assistant tool_calls plus one role "tool" message per result) and
+render_chat keeps the tool_calls field; before this the blocks were flattened into text with custom
+<tool_response id=... name=...> attributes. Tool-call JSON from 3B models is read with a lenient
+backtracking parser (raw quotes, triple-quoted docstrings, control characters; first parse whose
+remainder is only fence/whitespace) and StreamSegmenter reports call_complete. Tests: four new cases
+in test_anthropic_convert.py and one in test_chat_template_render.py, suites green.
+
+Follow-up 4 (same session): tool requests now use OpenVINO GenAI constrained decoding.
+build_tool_call_schema turns the declared tools into a JSON schema (oneOf of {name const,
+arguments: tool input_schema}) carried on GenerationConfig.structured_json_schema and applied as
+StructuredOutputConfig(json_schema=...) in the engine; tool_choice none omits it. Measured on
+qwen-2.5-coder-3b with the six Claude Code tool schemas: reply is one valid JSON object, 81.1 s
+at a 12k prompt including prefill. Two route tests added; convert/routes/chat template/engine
+suites green. Disk cleanup outside the repo: non-text models (video, image, vision, TTS, STT),
+their HF cache entries and the old compile caches removed; 285 GB freed on D: (304.5 -> 589.5);
+18 text models remain under C:i-modelsrc-runner (4 on NVMe, 14 junctions to D:).
+
+Follow-up 5 (same session): parallel tool calls. build_tool_call_schema now returns oneOf of the
+single call object and an array of call objects; parse_tool_calls reads a top-level JSON array
+with _json_array_call_segments (every item must be a declared tool or the array is plain text).
+Measured on qwen-2.5-coder-3b: free decoding emitted two Write calls in one reply; the array
+schema returned a valid two-element array in 3.1 s; tests added (array accepted, undeclared tool
+voids the array, schema carries both variants); convert/routes/chat template/engine suites green.
+
+Follow-up 6 (same session): the bash launcher default model is qwen-2.5-coder-3b (was
+qwen-2.5-3b) and docs/claude-code.md names it as the recommended model with measured timings.
+Trace of the local Claude Code session on a todo app as a test bed (clean directory, GPU,
+qwen-2.5-coder-3b): the model wrote app.py and index.html through Write inside a fenced JSON
+call (parsed by the lenient reader), the runner answered 20 consecutive turns at 12.3k-16.3k
+input tokens in 4-10 s each once the prefix cache was warm, and a two-block parallel Write
+reply came back from the array schema. The 3B model also showed its limits: it once wrote
+line numbers into a whole-file rewrite, looped on Edit fixes, and needed small code fixes
+(missing import json, bytes for wfile.write, Content-Length read, todo.done field) before the
+backend passed GET/POST/LIST/PUT/DELETE smoke checks. These are model-quality items, not
+runner defects; the runner suite stays green.
+
+Follow-up 7 (same session): streaming path bug found by the qwen3-4b notes-app run - a JSON
+array tool call (parallel calls) lost its opening bracket because StreamSegmenter emitted '['
+as text before recognising the array; _open_json_call_index now matches [\s*{\s*"name"\s*: and
+holds a partial '[' prefix, red-first test added. Comparison on the same notes-app prompt
+(clean dir, GPU): qwen-2.5-coder-3b turn 1 116 s (12,370 in / 944 out), then 72 s, 124 s, 39 s;
+8 turns in 651 s with a 3x test_notes.py rewrite loop; app.py had a SyntaxError, no import json,
+no do_POST. qwen3-4b turn 1 ~435 s (12,380 in / 997 out), then 96 s, 57 s, 22 s; 4 turns in
+584 s, no loop, app.py parses and has do_POST but crashes at start (os.makedirs('notes.db'))
+and test_notes.py has a SyntaxError. Both models stay below the bar for a 3-file app with
+tests; qwen-2.5-coder-3b is 4x faster on the first prefill and stays the default.
+
+Follow-up 8 (same session): /v1/messages now defaults temperature to 0.0 when the request omits
+it (Claude Code omits it and the engine default 0.7/top_p 0.9/top_k 40 added noise); red-first
+test test_messages_shouldDefaultToGreedyDecoding_whenTemperatureIsOmitted, suites green.
+
+Follow-up 9 (same session): the lenient JSON reader hung on the depth-bomb hardening case
+test_parse_tool_calls_deeply_nested_json_returns_none_instead_of_raising (a colon was accepted as
+a value-string end, so 100k nested {"a": scanned every inner quote in quadratic time). Fixed by
+allowing the colon follower only for member keys (_lenient_strings allow_colon), capping string
+candidates at 512 and skipping lenient reads above 400k chars. Full non-hardware suite:
+2949 passed, 4 skipped, 24 deselected, 1 xfailed in 214 s; server restart on the fix; two live
+requests without temperature returned identical tool name+input. Three new
+tests in tests/test_claude_code_launcher.py, 29 passed. End-to-end: a headless Claude Code turn on
+qwen-2.5-1.5b answered in 341.5 s at 31,543 input tokens with --max-tokens 1024; 31,543 was
+inflated by the repo CLAUDE.md and git status because the test project sat inside this repo - a
+clean project directory sends 54,667 bytes / 12,166 tokens.
+
+Follow-up 2 (same session): tools in a fenced JSON call whose string values carry unescaped inner
+double quotes (a Python docstring) are now repaired before parsing in anthropic_convert (red-first
+test test_parse_tool_calls_shouldRepairUnescapedQuotesInsideAJsonString), and a tagged call gets
+the same repair. test_anthropic_convert + test_anthropic_routes + test_server_hardening pass.
+Measured end to end: headless Claude Code on qwen-2.5-coder-3b in a clean project directory
+created fib.py through a Write tool call in 108.7 s (num_turns 2, 12,160 then 12,374 input tokens,
+248 output tokens); fib(0..10) verified.
 
 ## Session 2026-12-18 (CLI, part 15) — issue #42: NPU power telemetry ruled unavailable; gamma sweep inconclusive under thermal drift
 
@@ -810,3 +930,4 @@ python scripts/validate_bench_json.py
 | 1.49.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 13: NPU audit closed, CB spec metrics sentinel fixed upstream, telemetry TTFT guard | calc_mean_and_std returns -1 for empty vectors | pending |
 | 1.50.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 14: ov_change_harness shipped, baseline recorded, self-check within noise | route path bug and noise threshold tuned from measurements | pending |
 | 1.51.0 | 2026-12-18 | CLI session | Session 2026-12-18 part 15: NPU power telemetry ruled unavailable on this driver; gamma sweep inconclusive | NOT_READY persists during active inference | pending |
+| 1.52.0 | 2026-12-20 | CLI session | Session 2026-12-20 part 16: speed audit, disk root cause (D: USB HDD 31 MB/s), hot models moved to C: NVMe, GAP-01 verified fused at runtime, baseline recorded | measurements only, no src change | pending |

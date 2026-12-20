@@ -6,6 +6,17 @@
 
 **Measured end to end (2026-12-17, Claude Code 2.1.336, qwen3-4b on the Arc iGPU).** Claude Code headless (`-p`, `--output-format stream-json`) created a file through the runner: the model emitted a `tool_use: Write` block, Claude Code executed it, and the file content verified. Cold first turn (full system-prompt prefill) took 140.2 s; the next turn with the same prefix took 3.6 s (GPU prefix caching), and a warm repeat run completed the whole create-file task in 9 s. Requirements observed: the server must know the Claude aliases (`ARC_MODEL_ALIASES` — set automatically when the launcher starts the server; an already-running server started without them 404s `claude-sonnet-4-5`), `ARC_CONTEXT_WINDOW` must exceed Claude Code's trimmed prompt (32768 passed and failed boundary-close across runs — size varies with dynamic sections), and headless mode needs `--allowedTools` or the Write stops at the permission prompt. The trimmed launcher prompt measured 11,968 input tokens on a plain create-file turn (server-side `messages usage` log line, added 2026-12-17), so ARC_CONTEXT_WINDOW=32768 holds roughly 18k tokens of headroom when the launcher's trims are all active; the one observed prompt-too-long failure came from a manual run without those trims. One fidelity note: the 4B model added a trailing period to the exact requested file text. Earlier session facts still stand: Claude Code's default untrimmed request is ~375 KB / 112 tools (~95k tokens) — always launch through `scripts/run-claude-code.sh`/`.ps1`, which trims tools, MCP servers, setting sources and dynamic sections.
 
+**Measured 2026-12-20 (Claude Code 2.1.353, headless `-p --output-format json`, launcher trims on, 6 tools, qwen-2.5-1.5b on the Arc iGPU).** The trimmed request arrived at 31,543 input tokens plus `max_tokens` 2048, so the runner answered `400 invalid_request_error: prompt is too long: 33591 tokens (prompt plus max_tokens) > 32768 maximum context window` before any stream byte was sent. The same turn with `--max-tokens 1024` fit the window and answered correctly (one output token) in 341.5 s, i.e. ~93 tokens/s of prompt processing for this 31.5k prompt. With this Claude Code build the 32768 window has no headroom at the default 2048: pass `--max-tokens` 1024 or a model with a larger window (qwen3-4b states 40960 in its config). Both launchers cap max_tokens automatically to (context window - 12288 reserved prompt tokens), minimum 256: a 32768 window keeps the 2048 default (measured clean-project prompt 12,166-12,374 tokens; a 12,288 reserve would leave 20,480, plenty for 4 KB files), a 13312 window gets 1024, and the dry run prints the effective `MAX_TOKENS=`. A project directory holding a large CLAUDE.md sent 31,543 tokens: pass `--max-tokens` 1024 there, otherwise the runner answers 400 prompt is too long. The launcher's `--exclude-dynamic-system-prompt-sections` and tool trims were active for both runs.
+
+**Recommended model (measured 2026-12-20).** `qwen-2.5-coder-3b`: its tokenizer template carries
+tools, so tool calls arrive in the format the model was trained on; with the structured-output
+schema the runner returns one valid JSON call per request (or an array for parallel calls).
+Expected cost on the Arc iGPU in a clean project directory: ~12.2k prompt tokens, about 100 s
+to the first token on the first request (prefill), follow-up turns ~5 s because the GPU prefix
+cache reuses the prompt (measured: 20 turns in a row at 12.3k-16.3k input tokens). Decode 23
+tok/s. A project directory holding this repo's CLAUDE.md sent 31,543 tokens; keep large
+instruction files out of the working directory or pass `--max-tokens` 1024.
+
 ## The context window
 
 The engines enforce a context window as a software budget: a request fails when `prompt tokens + max_tokens` exceeds it. The window is not fixed; each model supplies its own. It is resolved once per loaded model, in this order:
@@ -16,7 +27,7 @@ The engines enforce a context window as a software budget: a request fails when 
 4. GGUF metadata inside `model.gguf` (`<architecture>.context_length`, e.g. `qwen2.context_length`) when the directory runs the `openvino-gguf` runtime. The container is the only place a GGUF-only model states its real window.
 5. 4096 (the old default), with an INFO log line that says why (no source had a valid value).
 
-A pulled `qwen-2.5-3b` therefore reports 32768: its `config.json` and its GGUF metadata both state 32768 (measured). A pulled `llama-3.2-3b` is listed in the registry at 131072 (UNVERIFIED: its downloaded `config.json` was not inspected). The same resolved number is used when the tokenizer is rebuilt from a GGUF container, so the rebuilt tokenizer does not impose a smaller cap. Set `ARC_CONTEXT_WINDOW` explicitly if memory is tight.
+A pulled `qwen-2.5-coder-3b` reports 32768 (measured) and `qwen-2.5-3b` likewise: its `config.json` and its GGUF metadata both state 32768 (measured). A pulled `llama-3.2-3b` is listed in the registry at 131072 (UNVERIFIED: its downloaded `config.json` was not inspected). The same resolved number is used when the tokenizer is rebuilt from a GGUF container, so the rebuilt tokenizer does not impose a smaller cap. Set `ARC_CONTEXT_WINDOW` explicitly if memory is tight.
 
 The window used is written to the server log at INFO when the model loads. For a speculative pair (draft model) the target model's config decides; the draft's is not consulted.
 
@@ -64,19 +75,19 @@ Use the built-in launcher script so all `ANTHROPIC_*` overrides are scoped **onl
 **Windows PowerShell:**
 
 ```powershell
-.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -StartServer
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-coder-3b -StartServer
 ```
 
 Or run against a project folder when `arc-runner serve` is already running:
 
 ```powershell
-.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -ProjectDir C:\path\to\your\project
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-coder-3b -ProjectDir C:\path\to\your\project
 ```
 
 **Bash / Linux / macOS:**
 
 ```bash
-./scripts/run-claude-code.sh --model qwen-2.5-3b --start-server
+./scripts/run-claude-code.sh --model qwen-2.5-coder-3b --start-server
 ```
 
 Pass `-DryRun` (PowerShell) or `--dry-run` (Bash) to inspect the resolved configuration before launching `claude`.
@@ -90,7 +101,7 @@ The launcher also trims what a small local model has to read, because every MCP 
 - `-StartServer` / `--start-server` passes `--default-model` so the model compiles and loads before the interactive session opens. On GPU, `OpenVINOGenAIEngine` enables `SchedulerConfig.enable_prefix_caching = True` by default (opt out with `ARC_PREFIX_CACHING=off`) so repeated system-prompt/tool prefixes are reused across turns.
 
 ```powershell
-.\scripts\run-claude-code.ps1 -Model qwen-2.5-3b -Tools "Read,Edit,Bash" -Effort low
+.\scripts\run-claude-code.ps1 -Model qwen-2.5-coder-3b -Tools "Read,Edit,Bash" -Effort low
 ```
 
 ### Manual environment setup (per shell session)
@@ -220,12 +231,26 @@ curl.exe -s http://127.0.0.1:11434/v1/messages -H "content-type: application/jso
 - Usage: `usage.input_tokens` and `usage.output_tokens` appear only when the engine measured them. When it did not, the `usage` object is empty rather than zero-filled. Whether Claude Code accepts an empty `usage` is UNVERIFIED.
 - Engine access per model is serialised: a second request waits for the first. When the client disconnects the engine stream is closed at the next token; work already inside a prefill cannot be interrupted.
 
+**Decoding default (measured 2026-12-20).** Claude Code sends no `temperature`; `/v1/messages`
+answers with temperature 0.0 (greedy decoding) when the field is omitted, instead of the engine
+default 0.7 / top_p 0.9 / top_k 40, so tool calls and code are stable across rewrites.
+
 ## 5. Tools
 
 Claude Code needs tool calls to read and edit files. The runner supports them as follows, and tool quality depends entirely on the model:
 
 1. The Anthropic `tools` are written into the system prompt as a compact, deterministic instruction (one JSON line per tool: name, description, `input_schema`). If an engine ever provides `render_chat_with_tools(messages, tools)` and its tokenizer template supports tools, that is used instead; no engine in this repository provides it today, so the instruction is always used.
-2. The model is told to answer a call as `<tool_call>{"name": "<tool>", "arguments": {...}}</tool_call>`. Only that exact format is accepted: the name must be a declared tool, `arguments` must be a JSON object, no other keys. Prose such as "I would call X", partial or malformed JSON, an unclosed tag, an unknown tool, or one bad block among several turns the whole answer into plain text. Nothing is ever invented from prose. Valid calls become `tool_use` blocks (`toolu_...` ids, `stop_reason: tool_use`; streamed as `content_block_start` with empty `input`, then `input_json_delta`).
+2. When tools are declared, the request's engine config carries a JSON schema built from them
+   (one object per tool: name const plus that tool's input_schema), applied through OpenVINO
+   GenAI's `StructuredOutputConfig(json_schema=...)` so the reply is one valid JSON call object.
+   Measured 2026-12-20 on qwen-2.5-coder-3b: free decoding produced fenced JSON with raw quotes,
+   triple-quoted docstrings or unterminated blocks; schema-constrained decoding returned
+   `{"name": "Write", "arguments": {...}}` and the runtime that lacks the class falls back
+   to the old free-decoding path. The model is told to answer a call as
+   `<tool_call>{"name": "<tool>", "arguments": {...}}</tool_call>`. Only that exact format is accepted: the name must be a declared tool, `arguments` must be a JSON object, no other keys. A fenced or bare JSON object of the same shape is also accepted, and a string value whose inner
+double quotes are unescaped (for example a Python triple-quoted docstring) is repaired before
+parsing: measured 2026-12-20 with qwen-2.5-coder-3b, which emitted a raw-quote docstring inside a
+fenced JSON call and got the file created after the repair. Parallel calls in one turn are supported: the schema accepts one call object or an array of call objects, and the parser reads a top-level JSON array of calls into separate tool_use blocks (measured 2026-12-20 on qwen-2.5-coder-3b: free decoding emitted two Write calls in one reply, and an array-constrained decode returned a valid two-element array). Prose such as "I would call X", partial or malformed JSON, an unclosed tag, an unknown tool, or one bad block among several turns the whole answer into plain text. Nothing is ever invented from prose. Valid calls become `tool_use` blocks (`toolu_...` ids, `stop_reason: tool_use`; streamed as `content_block_start` with empty `input`, then `input_json_delta`).
 3. `tool_use` and `tool_result` blocks in the history are rendered back as `<tool_call>` and `<tool_response id=... name=...>` text.
 4. `tool_choice`: `{"type":"none"}` hides the tools and disables parsing. `any` and `tool` are accepted but not enforced.
 
@@ -262,6 +287,28 @@ Small models often ignore the format or produce bad arguments (UNVERIFIED for th
 - The quality of tool calling for any model here, and time to first token with Claude Code's system prompt on any hardware.
 - Real-model streaming behaviour: tests use fake engines; the OpenVINO engine's stream was not exercised through this route.
 
+
+## Windows model picker
+
+Run `scripts\run-claude-code.bat` (also supports double-click), or
+`powershell -ExecutionPolicy Bypass -File .\scripts\run-claude-code.ps1`.
+Choose an installed model by number or name. The launcher checks
+`D:\ai-models\arc-runner` by default; `-ModelsDir` or `ARC_RUNNER_MODELS_DIR`
+overrides it. Qwen3 and Gemma appear when installed.
+
+When the default local server is unavailable, the launcher starts it in a new
+CMD window with the chosen model. Exiting Claude Code stops that server and its
+window. An already running server is reused and left running. For a custom
+`-BaseUrl`, use `-StartServer` explicitly if a local server needs starting.
+Startup waits without a time limit by default and reports progress every 15 seconds.
+Use Ctrl+C to cancel, or `-StartupTimeoutSeconds 600` to impose a limit.
+Gemma 3 multimodal exports with separate text embeddings use `VLMPipeline` for
+text requests; their context limit comes from `text_config.max_position_embeddings`.
+Restart a running server after updating the runner so it loads this pipeline fix.
+
+To skip the menu: `scripts\run-claude-code.bat -Model qwen3-4b` or
+`scripts\run-claude-code.bat -Model gemma-3-12b-it-int4-ov`.
+BAT forwards all arguments to the PowerShell script.
 
 ## Running claude-global-library agents on the runner
 

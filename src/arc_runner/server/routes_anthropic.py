@@ -24,6 +24,7 @@ from arc_runner.server.anthropic_convert import (
     Segment,
     StreamSegmenter,
     build_prompt,
+    build_tool_call_schema,
     new_message_id,
     new_tool_id,
     parse_tool_calls,
@@ -167,9 +168,16 @@ def _build_config(parsed: ParsedRequest, stream: bool) -> GenerationConfig:
         "stream": stream,
         "apply_chat_template": False,
     }
+    declared = [] if parsed.tool_choice_none else parsed.tools
+    if declared:
+        schema = build_tool_call_schema(declared)
+        if schema:
+            values["structured_json_schema"] = schema
     for source, target in (("temperature", "temperature"), ("top_p", "top_p"), ("top_k", "top_k")):
         if getattr(parsed, source) is not None:
             values[target] = getattr(parsed, source)
+    if "temperature" not in values:
+        values["temperature"] = 0.0
     try:
         return GenerationConfig(**values)
     except ValidationError as exc:

@@ -38,6 +38,11 @@ def _model_dir(tmp_path: Path, config: Any = None, raw: Optional[bytes] = None, 
 # ----- environment parsing -----
 
 
+def test_multimodal_text_config_context_window(tmp_path: Path) -> None:
+    directory = _model_dir(tmp_path, {"text_config": {"max_position_embeddings": 131072}})
+    assert resolve_context_window(directory, env={}) == 131072
+
+
 @pytest.mark.parametrize("value,expected", [("1", 1), ("8", 8), ("08", 8), ("4096", 4096), (str(MAX_CONTEXT_WINDOW), MAX_CONTEXT_WINDOW)])
 def test_parse_context_window_env_valid_value_returns_int(value: str, expected: int) -> None:
     """ASCII digit strings inside 1..cap are accepted, including a leading zero."""

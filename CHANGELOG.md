@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+### Added
+- Structured JSON schema for Anthropic tool calls: `GenerationConfig.structured_json_schema` wired to OpenVINO `StructuredOutputConfig`; `/v1/messages` builds one schema for single-object or array (parallel) calls.
+- Template-native tool messages: `render_chat` preserves `tool_calls`, `anthropic_convert` emits assistant `tool_calls` + `role: "tool"` messages for the model template, and a lenient backtracking JSON parser handles malformed tool-call output (key-colon tolerance, 512-candidate cap, oversized bodies skipped).
+- `StreamSegmenter` tracks streamed JSON arrays for parallel calls and exposes `call_complete`; greedy temperature 0.0 default on `/v1/messages` when the client omits it.
+- Claude Code launchers: default model `qwen-2.5-coder-3b`, automatic `max_tokens` cap (reserve 12288 prompt tokens, minimum 256) with `MAX_TOKENS=` printed in dry-run, new Windows batch launcher `scripts/run-claude-code.bat`.
+- Context window: `resolve_context_window` reads `text_config.max_position_embeddings` for multimodal model configs.
+- Baseline JSON `docs/benchmarks/quality/ov_baseline_pre_diskfix.json` and updated `docs/claude-code.md`, `docs/delivery/RESUME.md` (v1.52.0), `docs/delivery/INDEX.md`, `docs/OPENVINO_UPSTREAM_GAPS_AND_PR_ROADMAP.md`.
+
+### Fixed
+- Tool-call parser depth-bomb hang (deeply nested JSON now returns None instead of recursing without bound).
+
 ## [0.3.5] - 2026-12-06
 
 ### Changed

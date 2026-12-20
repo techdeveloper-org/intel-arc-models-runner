@@ -563,3 +563,140 @@ def test_usage_log_line_reports_measured_counts_and_survives_missing_keys() -> N
 
     unmeasured = usage_log_line("qwen3-4b", {}, streamed=False)
     assert "input_tokens=0" in unmeasured and "stream=False" in unmeasured
+
+
+def test_parse_tool_calls_shouldRepairUnescapedQuotesInsideAJsonString() -> None:
+    """3B models paste Python docstrings with raw double quotes into the JSON string."""
+    text = (
+        '```json\n{\n  "name": "Write",\n  "arguments": {\n    "file_path": "fib.py",\n'
+        '    "content": "def fib(n):\n    """Return the nth Fibonacci number."""\n    return n"\n  }\n}\n```'
+    )
+
+    segments = parse_tool_calls(text, WRITE_NAMES)
+
+    assert segments is not None and segments[0].name == "Write"
+    assert '"""Return the nth Fibonacci number."""' in segments[0].input["content"]
+
+
+
+def test_parse_tool_calls_shouldAcceptPythonCodeWithRawQuotesInContent() -> None:
+    """3B models emit Python code inside a JSON string with raw quotes and newlines (triple-quoted)."""
+    nl = chr(10)
+    text = (
+        "```json" + nl + "{" + nl + '  "name": "Write",' + nl + '  "arguments": {' + nl
+        + '    "file_path": "app.py",' + nl
+        + '    "content": """' + nl + "import json" + nl + nl
+        + 'DATA = {"text": "todo", "done": 0}' + nl
+        + "print(json.dumps(DATA))" + nl + '"""' + nl + "  }" + nl + "}" + nl + "```"
+    )
+
+    segments = parse_tool_calls(text, WRITE_NAMES)
+
+    assert segments is not None and segments[0].name == "Write"
+    assert '"text": "todo"' in segments[0].input["content"]
+    assert segments[0].input["file_path"] == "app.py"
+
+
+def test_stream_segmenter_shouldReportCallCompleteForATaggedCall() -> None:
+    """A closing </tool_call> ends the call; the route can stop the engine there."""
+    seg = StreamSegmenter(enabled=True)
+    seg.feed('<tool_call>{"name": "Write", "arguments": {"path": "a.py"}}</tool_call>')
+
+    assert seg.call_complete is True
+
+
+def test_stream_segmenter_shouldReportCallCompleteForAFencedJsonCall() -> None:
+    """A balanced fenced JSON call must be detected while streaming, before the stream ends."""
+    seg = StreamSegmenter(enabled=True)
+    seg.feed('{"name": "Write", "arguments": {"path": "a.py"}}')
+
+    assert seg.call_complete is True
+
+
+def test_build_prompt_shouldSendNativeToolMessages_toTheTemplateHook() -> None:
+    """Claude tool_use/tool_result blocks become template-native tool_calls and role "tool" messages."""
+    seen: Dict[str, Any] = {}
+
+    class Hooked:
+        def render_chat_with_tools(self, messages: List[Dict[str, Any]], tools: List[Dict[str, Any]]) -> str:
+            seen.update(messages=messages, tools=tools)
+            return "TEMPLATED"
+
+    messages = [
+        {"role": "user", "content": "Weather in Pune?"},
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {"city": "Pune"}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "31C"}]},
+    ]
+    parsed = parse_messages_request(_payload(system="S", tools=[TOOL_WEATHER], messages=messages))
+
+    assert build_prompt(Hooked(), parsed) == "TEMPLATED"
+    native = seen["messages"]
+    assert native[0] == {"role": "system", "content": "S"}
+    assert native[1] == {"role": "user", "content": "Weather in Pune?"}
+    assert native[2]["role"] == "assistant"
+    call = native[2]["tool_calls"][0]["function"]
+    assert call["name"] == "get_weather"
+    assert call["arguments"] == {"city": "Pune"}
+    assert native[3] == {"role": "tool", "content": "31C"}
+
+
+def test_parse_tool_calls_shouldSkipAnEarlyStringEndInsideCodeContent() -> None:
+    """A raw quote followed by } inside Python code must not end the content string early."""
+    nl = chr(10)
+    q = chr(34)
+    text = (
+        "```json" + nl + "{" + nl + '  "name": "Write",' + nl + '  "arguments": {' + nl
+        + '    "file_path": "t.py",' + nl
+        + '    "content": "def f():' + nl + "    d = {" + q + "a" + q + ": 1}" + nl + '    return d"' + nl
+        + "  }" + nl + "}" + nl + "```"
+    )
+
+    segments = parse_tool_calls(text, WRITE_NAMES)
+
+    assert segments is not None and segments[0].name == "Write"
+    assert "return d" in segments[0].input["content"]
+
+
+def test_parse_tool_calls_shouldAcceptAJsonArrayOfCalls() -> None:
+    """Constrained decoding returns an array for parallel calls; each item is a tool_use segment."""
+    q = chr(34)
+    text = '[' + chr(123) + q + 'name' + q + ': ' + q + 'read_file' + q + ', ' + q + 'arguments' + q + ': ' + chr(123) + q + 'path' + q + ': ' + q + 'a.py' + q + chr(125) + chr(125) + ', ' + chr(123) + q + 'name' + q + ': ' + q + 'get_weather' + q + ', ' + q + 'arguments' + q + ': ' + chr(123) + q + 'city' + q + ': ' + q + 'Pune' + q + chr(125) + chr(125) + ']'
+
+    segments = parse_tool_calls(text, NAMES)
+
+    assert segments is not None and [seg.kind for seg in segments] == ["tool_use", "tool_use"]
+    assert [seg.name for seg in segments] == ["read_file", "get_weather"]
+    assert segments[0].input == {"path": "a.py"}
+
+
+def test_parse_tool_calls_shouldRefuseAnArrayHoldingAnUndeclaredTool() -> None:
+    """One bad call in an array voids the whole array, like a bad tagged block."""
+    q = chr(34)
+    text = '[' + chr(123) + q + 'name' + q + ': ' + q + 'read_file' + q + ', ' + q + 'arguments' + q + ': ' + chr(123) + chr(125) + chr(125) + ', ' + chr(123) + q + 'name' + q + ': ' + q + 'Shell' + q + ', ' + q + 'arguments' + q + ': ' + chr(123) + chr(125) + chr(125) + ']'
+
+    assert parse_tool_calls(text, NAMES) is None
+
+
+def test_build_tool_call_schema_allowsAnArrayForParallelCalls() -> None:
+    """The tool schema accepts either one call object or an array of call objects."""
+    from arc_runner.server.anthropic_convert import build_tool_call_schema
+
+    parsed = parse_messages_request(_payload(tools=[TOOL_WEATHER]))
+    schema = json.loads(build_tool_call_schema(parsed.tools))
+
+    variants = schema.get("oneOf")
+    assert isinstance(variants, list) and len(variants) == 2
+    kinds = sorted(item.get("type", "") for item in variants)
+    assert kinds == ["array", "object"]
+
+
+def test_stream_segmenter_shouldHoldAStreamedJsonArrayCall() -> None:
+    """A streamed JSON array of calls (parallel calls) must be held from its opening bracket."""
+    text = '[{"name": "Write", "arguments": {"path": "a.py"}}]'
+    seg = StreamSegmenter(enabled=True)
+    safe = "".join(seg.feed(text[i:i + 2]) for i in range(0, len(text), 2))
+    flushed, tail = seg.finish()
+
+    segments = parse_tool_calls(flushed + tail, WRITE_NAMES)
+    assert "[" not in safe
+    assert segments is not None and segments[0].name == "Write"

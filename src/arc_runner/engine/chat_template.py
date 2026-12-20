@@ -109,10 +109,16 @@ def render_chat(
     """
     if model_dir is None:
         return None
-    turns: List[Dict[str, str]] = [
-        {"role": str(message.get("role", "user")), "content": str(message.get("content", ""))}
-        for message in messages
-    ]
+    turns: List[Dict[str, Any]] = []
+    for message in messages:
+        entry: Dict[str, Any] = {
+            "role": str(message.get("role", "user")),
+            "content": str(message.get("content", "")),
+        }
+        tool_calls = message.get("tool_calls")
+        if tool_calls:
+            entry["tool_calls"] = list(tool_calls)
+        turns.append(entry)
     tool_list = list(tools or [])
     extra_context = None if thinking is None else {"enable_thinking": bool(thinking)}
     try:

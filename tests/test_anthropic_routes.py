@@ -652,3 +652,26 @@ def test_api_key_health_path_and_the_claude_code_probe_are_exempt(secured: TestC
 def test_api_key_unset_leaves_messages_open(client: TestClient) -> None:
     """Without ARC_API_KEY no credential is needed (Claude Code's placeholder token is ignored)."""
     assert client.post(MSG, json=body(), headers={"Authorization": "Bearer local"}).status_code == 200
+
+
+def test_messages_with_tools_shouldConstrainOutputWithAJsonSchema(tmp_path: Path) -> None:
+    """Tools declared: the engine config carries a JSON schema so a malformed call is impossible."""
+    engine = ScriptedEngine()
+    assert _post(make_client(tmp_path, engine), body(tools=[TOOL_WEATHER])).status_code == 200
+    schema = json.loads(engine.configs[-1].structured_json_schema)
+    assert schema["oneOf"][0]["properties"]["name"] == {"const": "get_weather"}
+    assert schema["oneOf"][1]["type"] == "array"
+
+
+def test_messages_tool_choice_none_shouldOmitTheJsonSchema(tmp_path: Path) -> None:
+    """tool_choice none means no tool may be called, so no tool schema is imposed."""
+    engine = ScriptedEngine()
+    assert _post(make_client(tmp_path, engine), body(tools=[TOOL_WEATHER], tool_choice={"type": "none"})).status_code == 200
+    assert engine.configs[-1].structured_json_schema is None
+
+
+def test_messages_shouldDefaultToGreedyDecoding_whenTemperatureIsOmitted(tmp_path: Path) -> None:
+    """Claude Code sends no temperature; a local coding model should decode greedily for stable code."""
+    engine = ScriptedEngine()
+    assert _post(make_client(tmp_path, engine), body()).status_code == 200
+    assert engine.configs[-1].temperature == 0.0

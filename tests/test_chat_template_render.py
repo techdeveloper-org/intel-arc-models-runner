@@ -18,7 +18,22 @@ import pytest
 from arc_runner.engine.chat_template import render_chat
 from arc_runner.server import routes_ollama, routes_openai
 
-MODEL_STORE = Path("D:/ai-models/arc-runner")
+def _models_store() -> Path:
+    """Locate the installed models directory: ARC_RUNNER_MODELS_DIR, then C: then D:.
+
+    Returns:
+        Path: Existing or candidate model store directory.
+    """
+    import os
+
+    candidates = [os.environ.get("ARC_RUNNER_MODELS_DIR", ""), "C:/ai-models/arc-runner", "D:/ai-models/arc-runner"]
+    for candidate in candidates:
+        if candidate and (Path(candidate) / "llama-3.2-3b" / "tokenizer_config.json").exists():
+            return Path(candidate)
+    return Path("D:/ai-models/arc-runner")
+
+
+MODEL_STORE = _models_store()
 TEMPLATED = "the model's own rendering"
 
 
@@ -161,6 +176,7 @@ class _RecordingTokenizer:
             reject_tools: When True, passing ``tools`` raises TypeError like an older runtime.
         """
         self.calls: List[Dict[str, Any]] = []
+        self.last_messages: Any = None
         self._reject_tools = reject_tools
 
     def apply_chat_template(self, messages: Any, **kwargs: Any) -> str:
@@ -177,6 +193,7 @@ class _RecordingTokenizer:
             TypeError: When ``tools`` is passed and this double refuses it.
         """
         self.calls.append(dict(kwargs))
+        self.last_messages = messages
         if self._reject_tools and "tools" in kwargs:
             raise TypeError("apply_chat_template() got an unexpected keyword argument 'tools'")
         return "RENDERED-WITH-TOOLS" if "tools" in kwargs else "RENDERED-PLAIN"
@@ -371,3 +388,22 @@ def test_ollama_chat_shouldPassThinkingDecisionToTheTemplate(monkeypatch: pytest
 
     assert prompt == "RENDERED"
     assert captured["thinking"] is False
+
+
+def test_render_chat_shouldKeepToolCallFields_whenMessagesCarryThem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Assistant tool_calls and role "tool" results reach the template instead of being flattened."""
+    tokenizer = _RecordingTokenizer()
+    monkeypatch.setattr("arc_runner.engine.chat_template._tokenizer_for", lambda _dir: tokenizer)
+    calls = [{"type": "function", "function": {"name": "Write", "arguments": {"path": "a.py"}}}]
+    messages = [
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": "", "tool_calls": calls},
+        {"role": "tool", "content": "done"},
+    ]
+
+    render_chat(tmp_path, messages, tools=_function_tools())
+
+    assert tokenizer.last_messages[1]["tool_calls"] == calls
+    assert tokenizer.last_messages[2] == {"role": "tool", "content": "done"}

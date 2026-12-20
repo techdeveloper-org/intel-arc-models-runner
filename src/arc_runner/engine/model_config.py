@@ -258,6 +258,8 @@ def resolve_context_window(model_dir: Union[str, Path], env: Optional[Mapping[st
         return configured
     config = read_model_config(model_dir)
     if config is not None:
+        if isinstance(config.get("text_config"), dict):
+            config = config["text_config"]
         raw = config.get("max_position_embeddings")
         if isinstance(raw, int) and not isinstance(raw, bool) and raw > MAX_CONTEXT_WINDOW:
             logger.warning(

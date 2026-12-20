@@ -45,7 +45,7 @@ from arc_runner.engine.context_budget import ContextBudgetMixin
 from arc_runner.engine.kv_cache import KVCacheManager
 from arc_runner.engine.lora_manager import LoRAManager
 from arc_runner.engine.models import EngineTelemetry, GenerationConfig, TokenChunk, validate_generation_config
-from arc_runner.engine.model_config import resolve_context_window
+from arc_runner.engine.model_config import read_model_config, resolve_context_window
 from arc_runner.engine.telemetry import telemetry_from_perf_metrics, telemetry_from_stream, telemetry_unavailable
 from arc_runner.utils.dll_loader import initialize_windows_dll_environment
 
@@ -116,6 +116,7 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         self.kv_manager = kv_manager or KVCacheManager()
         self.lora_manager = lora_manager or LoRAManager()
         self._pipeline: Any = None
+        self._is_vlm = False
         self._is_loaded: bool = False
         self._model_path: str = ""
         self._device: str = ""
@@ -264,6 +265,8 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         pipeline_target = self._resolve_pipeline_target(resolved_path, normalized_device)
         device_props = self._build_ov_properties(normalized_device, dict(kwargs))
         model_dir = resolved_path if resolved_path.is_dir() else resolved_path.parent
+        model_config = read_model_config(model_dir) or {}
+        self._is_vlm = model_config.get("model_type") == "gemma3" and (model_dir / "openvino_text_embeddings_model.xml").is_file()
         self._context_window = resolve_context_window(model_dir)
 
         cache_dir = device_props.get("CACHE_DIR")
@@ -272,7 +275,8 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         warmup_on = self._warmup_on_load_enabled()
         try:
             import openvino_genai as ov_genai
-            self._attach_gpu_scheduler_config(ov_genai, normalized_device, device_props)
+            if not self._is_vlm:
+                self._attach_gpu_scheduler_config(ov_genai, normalized_device, device_props)
             tokenizer_dir = self._tokenizer_directory(pipeline_target, model_dir)
             tokenizer = None
             if tokenizer_dir is not None:
@@ -284,7 +288,9 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
                         extra={"reason": str(exc), "tokenizer_dir": str(tokenizer_dir)},
                     )
                     tokenizer = None
-            if tokenizer is not None:
+            if self._is_vlm:
+                self._pipeline = ov_genai.VLMPipeline(pipeline_target, normalized_device, **device_props)
+            elif tokenizer is not None:
                 self._pipeline = ov_genai.LLMPipeline(pipeline_target, tokenizer, normalized_device, **device_props)
             else:
                 self._pipeline = ov_genai.LLMPipeline(pipeline_target, normalized_device, **device_props)
@@ -458,6 +464,8 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         Returns:
             Any: Pipeline result (DecodedResults carrying texts and perf_metrics).
         """
+        if self._is_vlm:
+            return self._pipeline.generate(prompt, images=[], generation_config=ov_config)
         return self._pipeline.generate([prompt], ov_config) if ov_config else self._pipeline.generate([prompt])
 
     def _tokenizer_eos_token_id(self) -> Optional[int]:
@@ -499,6 +507,12 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
             ov_config.repetition_penalty = config.repetition_penalty
             if config.stop_strings:
                 ov_config.stop_strings = set(config.stop_strings)
+            if config.structured_json_schema:
+                structured_cls = getattr(ov_genai, "StructuredOutputConfig", None)
+                if structured_cls is not None:
+                    structured = structured_cls()
+                    structured.json_schema = config.structured_json_schema
+                    ov_config.structured_output_config = structured
             if config.stop_token_ids:
                 ov_config.stop_token_ids = set(config.stop_token_ids)
             else:
@@ -671,7 +685,10 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
         def worker_target() -> None:
             try:
                 if ov_config:
-                    result = self._pipeline.generate(prompt, ov_config, streamer=streamer_callback)
+                    if self._is_vlm:
+                        result = self._pipeline.generate(prompt, images=[], generation_config=ov_config, streamer=streamer_callback)
+                    else:
+                        result = self._pipeline.generate(prompt, ov_config, streamer=streamer_callback)
                 else:
                     result = self._pipeline.generate(prompt, streamer=streamer_callback)
                 pipeline_result.append(result)
@@ -763,6 +780,7 @@ class OpenVINOGenAIEngine(ContextBudgetMixin, BaseEngine):
     def unload(self) -> None:
         """Release compiled pipeline buffers and free device memory allocations."""
         self._pipeline = None
+        self._is_vlm = False
         self._is_loaded = False
         self._model_path = ""
         self._device = ""

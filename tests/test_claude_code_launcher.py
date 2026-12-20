@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterator
@@ -19,6 +20,69 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 PS1_SCRIPT = REPO_ROOT / "scripts" / "run-claude-code.ps1"
 SH_SCRIPT = REPO_ROOT / "scripts" / "run-claude-code.sh"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows launcher lifecycle")
+@pytest.mark.parametrize("selected", ["gemma-test", "qwen3-test"])
+def test_windows_picker_starts_and_cleans_up_server(tmp_path: Path, selected: str) -> None:
+    """Exercise selection, child environment, CMD startup and process-tree cleanup."""
+    ps_exe = _find_powershell()
+    if not ps_exe:
+        pytest.skip("PowerShell not available")
+    models = tmp_path / "models"
+    for name in ("gemma-test", "qwen3-test"):
+        folder = models / name
+        folder.mkdir(parents=True)
+        (folder / "config.json").write_text(json.dumps({
+            "architectures": ["Gemma3ForConditionalGeneration" if name.startswith("gemma") else "Qwen3ForCausalLM"],
+            "text_config": {"max_position_embeddings": 8192},
+        }))
+        (folder / "openvino_model.xml").write_text("<test/>")
+    server_record = tmp_path / "server.json"
+    client_record = tmp_path / "client.json"
+    server = tmp_path / "server.py"
+    server.write_text(
+        "import os, json, sys\nfrom http.server import BaseHTTPRequestHandler, HTTPServer\n"
+        f"open({str(server_record)!r}, 'w').write(json.dumps(dict(os.environ)))\n"
+        "class Handler(BaseHTTPRequestHandler):\n"
+        " def do_GET(self):\n"
+        "  data = json.dumps({'data': [{'id':'gemma-test'}, {'id':'qwen3-test'}]}).encode()\n"
+        "  self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(data)\n"
+        "HTTPServer(('127.0.0.1', int(sys.argv[sys.argv.index('--port')+1])), Handler).serve_forever()\n"
+    )
+    client = tmp_path / "client.py"
+    client.write_text(
+        "import os, json, sys\n"
+        f"open({str(client_record)!r}, 'w').write(json.dumps({{'env':dict(os.environ),'args':sys.argv[1:]}}))\n"
+    )
+    for name, target in (("arc-runner", server), ("claude", client)):
+        (tmp_path / f"{name}.cmd").write_text(f'@echo off\n"{sys.executable}" "{target}" %*\n')
+    env = dict(os.environ)
+    env["PATH"] = str(tmp_path) + os.pathsep + env["PATH"]
+    port = _unused_port()
+    # A host stub supplies interactive input without bypassing the picker itself.
+    command = (
+        f"function Read-Host {{ '{selected}' }}; "
+        f"& '{PS1_SCRIPT}' -ModelsDir '{models}' -Port {port}"
+    )
+    proc = subprocess.run([ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command],
+                          env=env, capture_output=True, text=True, timeout=50)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "Installed models:" in proc.stdout
+    server_env = json.loads(server_record.read_text())
+    assert server_env["ARC_RUNNER_MODELS_DIR"] == str(models)
+    assert server_env["ARC_CONTEXT_WINDOW"] == "8192"
+    assert f"claude-sonnet-4-5={selected}" in server_env["ARC_MODEL_ALIASES"]
+    client_data = json.loads(client_record.read_text())
+    assert client_data["env"]["ANTHROPIC_MODEL"] == "claude-sonnet-4-5"
+    assert "--model" in client_data["args"]
+    for _ in range(20):
+        with socket.socket() as sock:
+            if sock.connect_ex(("127.0.0.1", port)) != 0:
+                break
+        time.sleep(0.1)
+    else:
+        pytest.fail("Managed server still listening after Claude exited")
 
 
 class _MockRunnerHandler(BaseHTTPRequestHandler):
@@ -76,6 +140,49 @@ def _unused_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell test")
+@pytest.mark.parametrize("status", [200, 503])
+@pytest.mark.parametrize("model", ["qwen3-4b", "gemma-3-12b-it-int4-ov"])
+def test_powershell_falls_back_to_disk_when_model_listing_unavailable(
+    tmp_path: Path, status: int, model: str,
+) -> None:
+    """Healthy local servers with empty/failing listings must not hide disk models."""
+    ps_exe = _find_powershell()
+    if not ps_exe:
+        pytest.skip("PowerShell not available")
+
+    class EmptyModelsHandler(_MockRunnerHandler):
+        def do_GET(self) -> None:
+            if self.path != "/v1/models":
+                return super().do_GET()
+            payload = b'{"data":[]}'
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    folder = tmp_path / model
+    folder.mkdir()
+    architecture = "Gemma3ForConditionalGeneration" if model.startswith("gemma") else "Qwen3ForCausalLM"
+    (folder / "config.json").write_text(json.dumps({"architectures": [architecture]}))
+    (folder / "openvino_model.xml").write_text("<test/>")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), EmptyModelsHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        proc = subprocess.run([
+            ps_exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(PS1_SCRIPT),
+            "-BaseUrl", f"http://127.0.0.1:{server.server_port}",
+            "-ModelsDir", str(tmp_path), "-DryRun",
+        ], capture_output=True, text=True, timeout=30)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert f"MODEL={model}" in proc.stdout
+        assert "using installed models" in proc.stdout
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def test_launcher_scripts_are_utf8_without_bom() -> None:
@@ -362,7 +469,7 @@ def test_powershell_launcher_shouldExposeContextWindowAndAliases() -> None:
     assert "$resolvedContextWindow = $ContextWindow" in text
     assert '$env:ARC_CONTEXT_WINDOW = "$resolvedContextWindow"' in text
     assert "claude-sonnet-4-5=$Model" in text
-    assert "[int]$StartupTimeoutSeconds = 180," in text
+    assert "[int]$StartupTimeoutSeconds = 0," in text
     assert "-Environment @{" not in text, "PS 5.1 has no -Environment parameter"
 
 
@@ -458,3 +565,65 @@ def test_library_agent_shouldFlattenFrontMatterAndDropWebTools(tmp_path: Path) -
     assert Path(cwd.replace("\\", "/")).name == "library", f"session must start inside the library, saw {cwd}"
 
     assert "dropped 2 internet-dependent tool(s)" in result.stderr
+
+
+def _dry_run_with_models(tmp_path: Path, window: int, *extra: str) -> dict[str, str]:
+    """Dry-run the bash launcher against a temporary model whose config states the context window.
+
+    Args:
+        tmp_path: Directory that becomes ARC_RUNNER_MODELS_DIR.
+        window: Value written to max_position_embeddings in the model config.json.
+        *extra: Additional launcher arguments.
+
+    Returns:
+        dict[str, str]: Parsed dry-run fields.
+    """
+    model = "qwen-window-test"
+    model_dir = tmp_path / model
+    model_dir.mkdir(parents=True, exist_ok=True)
+    (model_dir / "config.json").write_text(
+        json.dumps({"max_position_embeddings": window}), encoding="utf-8"
+    )
+    bash_exe = _find_usable_bash()
+    if bash_exe is None:
+        pytest.skip("Usable bash executable not available")
+    env = dict(os.environ)
+    env["ARC_RUNNER_MODELS_DIR"] = str(tmp_path)
+    proc = subprocess.run(
+        [str(bash_exe), str(SH_SCRIPT), "--dry-run", "--model", model, "--port", "9", *extra],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env=env,
+    )
+    assert proc.returncode == 0, proc.stderr
+    fields: dict[str, str] = {}
+    for line in proc.stdout.splitlines():
+        if "=" in line:
+            key, _, value = line.partition("=")
+            fields[key.strip()] = value.strip()
+    return fields
+
+
+def test_bash_launcher_keeps_default_max_tokens_for_a_32768_window(tmp_path: Path) -> None:
+    """A clean project prompt is ~12.2k tokens, so a 32768 window still leaves room for 2048 output tokens."""
+    fields = _dry_run_with_models(tmp_path, 32768)
+    assert fields.get("MAX_TOKENS") == "2048"
+
+
+def test_bash_launcher_caps_max_tokens_for_a_small_context_window(tmp_path: Path) -> None:
+    """A window smaller than the reserved prompt plus the default must lower max_tokens."""
+    fields = _dry_run_with_models(tmp_path, 13312)
+    assert fields.get("MAX_TOKENS") == "1024"
+
+
+def test_bash_launcher_keeps_default_max_tokens_for_large_context_window(tmp_path: Path) -> None:
+    """A 40960 window keeps the 2048 default because the prompt still fits with room to spare."""
+    fields = _dry_run_with_models(tmp_path, 40960)
+    assert fields.get("MAX_TOKENS") == "2048"
+
+
+def test_bash_launcher_keeps_smaller_explicit_max_tokens(tmp_path: Path) -> None:
+    """An explicit --max-tokens below the cap is never raised."""
+    fields = _dry_run_with_models(tmp_path, 13312, "--max-tokens", "512")
+    assert fields.get("MAX_TOKENS") == "512"

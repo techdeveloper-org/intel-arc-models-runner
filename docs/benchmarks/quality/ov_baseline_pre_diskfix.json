@@ -1,0 +1,135 @@
+{
+  "schema": "ov_change.v1",
+  "generated_at": "2026-12-20T04:18:56.957254+00:00",
+  "label": "pre_diskfix",
+  "method": "measured through the running server; speed from server counters, quality from both graders",
+  "batteries": {
+    "qwen3-4b": {
+      "model": "qwen3-4b",
+      "device": "GPU",
+      "speed": {
+        "decode": [
+          {
+            "eval_count": 22,
+            "decode_tok_s": 23.18,
+            "prefill_tok_s": 194.32
+          },
+          {
+            "eval_count": 22,
+            "decode_tok_s": 23.46,
+            "prefill_tok_s": 263.04
+          }
+        ],
+        "quality_passed": 5,
+        "quality_total": 5
+      },
+      "agent": {
+        "runs": [
+          {
+            "id": "tool_single_call",
+            "passed": true,
+            "wall_s": 1.61,
+            "observed": "calculator"
+          },
+          {
+            "id": "tool_correct_choice",
+            "passed": true,
+            "wall_s": 1.993,
+            "observed": "web_search"
+          },
+          {
+            "id": "tool_no_call_needed",
+            "passed": true,
+            "wall_s": 0.454,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_typed_args",
+            "passed": true,
+            "wall_s": 1.647,
+            "observed": "write_file"
+          },
+          {
+            "id": "tool_use_result_turn",
+            "passed": true,
+            "wall_s": 1.979,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_parallel_calls",
+            "passed": true,
+            "wall_s": 2.029,
+            "observed": "calculator"
+          }
+        ],
+        "passed": 6,
+        "total": 6
+      },
+      "agent_wall_mean_s": 1.619
+    },
+    "qwen-2.5-1.5b": {
+      "model": "qwen-2.5-1.5b",
+      "device": "GPU",
+      "speed": {
+        "decode": [
+          {
+            "eval_count": 40,
+            "decode_tok_s": 43.4,
+            "prefill_tok_s": 671.03
+          },
+          {
+            "eval_count": 40,
+            "decode_tok_s": 43.32,
+            "prefill_tok_s": 770.97
+          }
+        ],
+        "quality_passed": 5,
+        "quality_total": 5
+      },
+      "agent": {
+        "runs": [
+          {
+            "id": "tool_single_call",
+            "passed": true,
+            "wall_s": 0.779,
+            "observed": "calculator"
+          },
+          {
+            "id": "tool_correct_choice",
+            "passed": true,
+            "wall_s": 0.658,
+            "observed": "web_search"
+          },
+          {
+            "id": "tool_no_call_needed",
+            "passed": true,
+            "wall_s": 0.106,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_typed_args",
+            "passed": true,
+            "wall_s": 0.802,
+            "observed": "write_file"
+          },
+          {
+            "id": "tool_use_result_turn",
+            "passed": true,
+            "wall_s": 1.211,
+            "observed": "end_turn"
+          },
+          {
+            "id": "tool_parallel_calls",
+            "passed": true,
+            "wall_s": 1.082,
+            "observed": "calculator"
+          }
+        ],
+        "passed": 6,
+        "total": 6
+      },
+      "agent_wall_mean_s": 0.773
+    }
+  },
+  "document_kind": "baseline"
+}

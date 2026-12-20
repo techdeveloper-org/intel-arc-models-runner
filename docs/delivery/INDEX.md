@@ -2,10 +2,10 @@
 doc_id: DOC-INDEX
 title: Delivery document index
 stage: all
-version: 1.66.0
+version: 1.67.0
 status: draft
 created: 2026-10-29
-updated: 2026-12-17
+updated: 2026-12-20
 authors: [main session, CLI session, Gemini 3.8 Flash]
 reviewers: [user]
 ---
@@ -17,7 +17,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | doc_id | Title | Version | Status | Stage | Path |
 |:--|:--|:--|:--|:--|:--|
 | DOC-DECISION-LOG | Decision log | 1.20.0 | draft | all | DECISION_LOG.md |
-| DOC-RESUME | Resume checkpoint | 1.51.0 | draft | all | RESUME.md |
+| DOC-RESUME | Resume checkpoint | 1.52.0 | draft | all | RESUME.md |
 | DOC-TRACEABILITY | Finding to requirement to code to test traceability | 1.8.0 | draft | all | TRACEABILITY.md |
 | DOC-SA-STAGE | Slice S-A - remove fabricated values | 1.0.0 | draft | S-A | stages/S-A-honesty/STAGE.md |
 | DOC-SB-STAGE | Slice S-B - native memory safety | 1.0.0 | draft | S-B | stages/S-B-memory-safety/STAGE.md |
@@ -45,7 +45,7 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | DOC-R09-REVIEW | R09 - Level Zero / Sysman / OpenVINO device handling: second opinion | 1.0.0 | draft | S-G | reviews/R09_gpu_driver_second_opinion.md |
 | DOC-R10-REVIEW | R10 Release-readiness review for v0.2.0 (nothing tagged, published or pushed) | 1.0.0 | draft | S-G | reviews/R10_release_readiness.md |
 | DOC-R07-REVIEW | R07 Faithfulness audit of repository claims | 1.0.0 | draft | S-G | reviews/R07_faithfulness_audit.md |
-| DOC-INDEX | Delivery document index | 1.66.0 | draft | all | INDEX.md |
+| DOC-INDEX | Delivery document index | 1.67.0 | draft | all | INDEX.md |
 
 ## Revision history
 | Version | Date | Author | What changed | Why | Commit |
@@ -117,3 +117,4 @@ Every document under `docs/delivery/` is listed with its current version; `pytho
 | 1.64.0 | 2026-12-18 | CLI session | Update DOC-RESUME to v1.49.0 | session 2026-12-18 part 13: NPU audit, CB spec metrics fix, TTFT guard | pending |
 | 1.65.0 | 2026-12-18 | CLI session | Update DOC-RESUME to v1.50.0 | session 2026-12-18 part 14: optimization harness shipped and self-validated | pending |
 | 1.66.0 | 2026-12-18 | CLI session | Update DOC-RESUME to v1.51.0 | session 2026-12-18 part 15: NPU power unmeasurable, gamma sweep inconclusive | pending |
+| 1.67.0 | 2026-12-20 | CLI session | Update DOC-RESUME to v1.52.0 | session 2026-12-20 part 16: speed audit, disk bottleneck on D: USB HDD, hot models on C: NVMe, GAP-01 fused at runtime | pending |
