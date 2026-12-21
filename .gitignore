@@ -76,8 +76,8 @@ htmlcov/
 .DS_Store
 Thumbs.db
 
-# Local working logs (scratch/logs)
-scratch/logs/
+# Local working scratch area (logs, probes, screenshots, scripts, backups)
+scratch/
 
 # Generated benchmark reports (the telemetry logger writes here at run time)
 benchmarks/reports/
